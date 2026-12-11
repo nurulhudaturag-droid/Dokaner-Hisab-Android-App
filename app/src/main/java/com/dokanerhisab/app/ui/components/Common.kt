@@ -1,0 +1,430 @@
+package com.dokanerhisab.app.ui.components
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.text.KeyboardOptions
+import com.dokanerhisab.app.domain.Bangla
+import com.dokanerhisab.app.domain.Money
+import com.dokanerhisab.app.domain.Wallet
+import kotlinx.coroutines.delay
+import java.io.ByteArrayOutputStream
+
+// ---------- money input ----------
+
+@Composable
+fun MoneyInput(
+    value: Long?,
+    onValueChange: (Long?) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    enabled: Boolean = true,
+    resetKey: Any? = Unit,
+    placeholder: String = "০"
+) {
+    var draft by remember { mutableStateOf(value?.let { Money.formatPlain(it) } ?: "") }
+    LaunchedEffect(resetKey) { draft = value?.let { Money.formatPlain(it) } ?: "" }
+    OutlinedTextField(
+        value = draft,
+        onValueChange = { new ->
+            draft = new
+            onValueChange(Money.parseTakaToPaisa(new))
+        },
+        modifier = modifier.fillMaxWidth(),
+        enabled = enabled,
+        label = { if (label != null) Text(label) },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = MaterialTheme.typography.bodyLarge
+    )
+}
+
+// ---------- payment split ----------
+
+data class PaymentValue(
+    val cash: Long = 0,
+    val digital: Long = 0,
+    val due: Long = 0,
+    val capital: Long = 0,
+    val wallet: String? = null
+)
+
+enum class SplitMode { Sale, Expense, Plain }
+
+@Composable
+fun PaymentSplit(
+    total: Long,
+    value: PaymentValue,
+    mode: SplitMode,
+    onChange: (PaymentValue) -> Unit,
+    bnDigits: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val sum = value.cash + value.digital +
+        (if (mode == SplitMode.Sale) value.due else 0L) +
+        (if (mode == SplitMode.Expense) value.capital else 0L)
+    val diff = sum - total
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MoneyInput(value.cash, { onChange(value.copy(cash = it ?: 0)) }, Modifier.weight(1f), "ক্যাশ")
+            MoneyInput(value.digital, { onChange(value.copy(digital = it ?: 0)) }, Modifier.weight(1f), "ডিজিটাল")
+        }
+        if (mode == SplitMode.Sale) {
+            MoneyInput(value.due, { onChange(value.copy(due = it ?: 0)) }, Modifier.fillMaxWidth(), "বাকি")
+        }
+        if (mode == SplitMode.Expense) {
+            MoneyInput(value.capital, { onChange(value.copy(capital = it ?: 0)) }, Modifier.fillMaxWidth(), "মালিকের পকেট")
+        }
+        if (value.digital > 0) {
+            Text("ডিজিটাল ওয়ালেট", style = MaterialTheme.typography.labelMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Wallet.selectable.forEach { w ->
+                    FilterChip(
+                        selected = value.wallet == w.key,
+                        onClick = { onChange(value.copy(wallet = w.key)) },
+                        label = { Text(w.labelBn) }
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = { onChange(PaymentValue(cash = total, wallet = null)) }) { Text("সব ক্যাশ") }
+            TextButton(onClick = { onChange(PaymentValue(digital = total, wallet = "bkash")) }) { Text("সব ডিজিটাল") }
+            if (mode == SplitMode.Sale) {
+                TextButton(onClick = { onChange(PaymentValue(due = total)) }) { Text("সব বাকি") }
+            }
+            if (mode == SplitMode.Expense) {
+                TextButton(onClick = { onChange(PaymentValue(capital = total)) }) { Text("মালিকের পকেট") }
+            }
+        }
+        val statusColor = when {
+            total == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+            diff == 0L -> MaterialTheme.colorScheme.primary
+            diff < 0L -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.error
+        }
+        val statusText = when {
+            total == 0L -> ""
+            diff == 0L -> "পেমেন্ট মিলেছে"
+            diff < 0L -> "বাকি আছে: " + Money.format(-diff, bnDigits = bnDigits)
+            else -> "বেশি হয়েছে: " + Money.format(diff, bnDigits = bnDigits)
+        }
+        if (statusText.isNotEmpty()) Text(statusText, color = statusColor, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+// ---------- combobox ----------
+
+data class ComboItem(val label: String, val meta: String? = null, val payload: Any? = null)
+
+@Composable
+fun Combobox(
+    items: List<ComboItem>,
+    onPick: (ComboItem) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    allowNew: Boolean = false,
+    onNew: (String) -> Unit = {},
+    placeholder: String = "",
+    initialText: String = ""
+) {
+    var text by remember { mutableStateOf(initialText) }
+    var open by remember { mutableStateOf(false) }
+    val q = text.trim().lowercase()
+    val matches = remember(items, q) {
+        if (q.isEmpty()) items.take(30)
+        else {
+            val starts = items.filter { it.label.lowercase().startsWith(q) }
+            val contains = items.filter { !it.label.lowercase().startsWith(q) && it.label.lowercase().contains(q) }
+            (starts + contains).take(30)
+        }
+    }
+    val exact = items.any { it.label.equals(text.trim(), ignoreCase = true) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it; open = true },
+            modifier = Modifier.fillMaxWidth(),
+            label = { if (label != null) Text(label) },
+            placeholder = { Text(placeholder) },
+            singleLine = true,
+            trailingIcon = {
+                if (text.isNotEmpty()) {
+                    TextButton(onClick = { text = ""; open = false }) { Text("মুছুন") }
+                }
+            }
+        )
+        if (open && (matches.isNotEmpty() || (allowNew && text.trim().isNotEmpty() && !exact))) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = MaterialTheme.shapes.small
+            ) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    matches.forEach { item ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    text = item.label
+                                    onPick(item)
+                                    open = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        ) {
+                            Text(item.label, style = MaterialTheme.typography.bodyMedium)
+                            item.meta?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    if (allowNew && text.trim().isNotEmpty() && !exact) {
+                        Text(
+                            "+ \"${text.trim()}\" যোগ করুন",
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNew(text.trim()); open = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------- secret amount ----------
+
+@Composable
+fun SecretAmount(
+    paisa: Long,
+    privacy: Boolean,
+    bnDigits: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    var revealed by remember { mutableStateOf(false) }
+    LaunchedEffect(revealed) {
+        if (revealed) { delay(10_000); revealed = false }
+    }
+    if (!privacy || revealed) {
+        Text(Money.format(paisa, bnDigits = bnDigits), modifier = modifier)
+    } else {
+        Text(
+            "৳ •••••",
+            modifier = modifier.clickable { revealed = true },
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+// ---------- product image ----------
+
+object ImageTools {
+    const val MAX_CHARS = 250_000
+
+    fun decodeDataUrl(value: String?): Bitmap? {
+        if (value.isNullOrBlank()) return null
+        val comma = value.indexOf(',')
+        if (comma < 0) return null
+        return runCatching {
+            val bytes = Base64.decode(value.substring(comma + 1), Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+    }
+
+    fun processToDataUrl(context: Context, uri: android.net.Uri): String? {
+        return runCatching {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+            var sample = 1
+            while (opts.outWidth / sample > 800 || opts.outHeight / sample > 800) sample *= 2
+            val bmpOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+            val bitmap = context.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it, null, bmpOpts)
+            } ?: return null
+            var quality = 80
+            var scale = 1f
+            var out: String? = null
+            for (attempt in 0 until 5) {
+                val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                val scaled = Bitmap.createScaledBitmap(bitmap, w, h, true)
+                val baos = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos)
+                val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                val candidate = "data:image/jpeg;base64,$b64"
+                if (candidate.length <= MAX_CHARS) { out = candidate; break }
+                quality -= 20
+                scale *= 0.75f
+                if (quality < 20) break
+            }
+            out
+        }.getOrNull()
+    }
+}
+
+@Composable
+fun ProductImageField(
+    value: String?,
+    onChange: (String?) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "ছবি (ঐচ্ছিক)"
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) onChange(ImageTools.processToDataUrl(context, uri))
+    }
+    val bitmap = remember(value) { ImageTools.decodeDataUrl(value) }
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(
+                modifier = Modifier.size(72.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                shape = MaterialTheme.shapes.small
+            ) {
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                        Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text("ছবি নির্বাচন") }
+                if (value != null) {
+                    TextButton(onClick = { onChange(null) }) { Text("ছবি সরান") }
+                }
+            }
+        }
+    }
+}
+
+// ---------- misc ----------
+
+@Composable
+fun SectionCard(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Card(modifier = modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+@Composable
+fun EmptyState(message: String, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+fun ErrorState(message: String, onRetry: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(message, color = MaterialTheme.colorScheme.error)
+        if (onRetry != null) Button(onClick = onRetry) { Text("আবার চেষ্টা করুন") }
+    }
+}
+
+@Composable
+fun LoadingButton(
+    text: String,
+    loading: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled && !loading,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp))
+        }
+        Text(text)
+    }
+}
+
+@Composable
+fun AppTopBar(title: String, onBack: (() -> Unit)? = null, actions: @Composable () -> Unit = {}) {
+    TopAppBar(
+        title = { Text(title) },
+        navigationIcon = {
+            if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "পেছনে")
+                }
+            }
+        },
+        actions = { actions() }
+    )
+}

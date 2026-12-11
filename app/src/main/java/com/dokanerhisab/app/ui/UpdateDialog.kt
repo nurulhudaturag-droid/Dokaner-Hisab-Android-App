@@ -1,0 +1,80 @@
+package com.dokanerhisab.app.ui
+
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.dokanerhisab.app.BuildConfig
+import com.dokanerhisab.app.data.UpdateChecker
+import com.dokanerhisab.app.data.UpdateInfo
+import kotlinx.coroutines.launch
+
+/**
+ * Checks GitHub for a newer APK once per app launch and shows an install dialog.
+ * Drop this anywhere above the content; it renders as an overlay dialog.
+ */
+@Composable
+fun AutoUpdateLauncher() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var info by remember { mutableStateOf<UpdateInfo?>(null) }
+    var show by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(Unit) {
+        val u = UpdateChecker.check()
+        if (u != null && u.versionCode > BuildConfig.VERSION_CODE && u.apkUrl.isNotBlank()) {
+            info = u
+            show = true
+        }
+    }
+
+    val u = info
+    if (show && u != null) {
+        AlertDialog(
+            onDismissRequest = { if (!downloading) show = false },
+            title = { Text("নতুন সংস্করণ " + u.versionName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (u.notes.isNotBlank()) Text(u.notes)
+                    if (downloading) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("APK ডাউনলোড হচ্ছে…", style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+                    }
+                    errorMsg?.let { Text(it, color = androidx.compose.material3.MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        downloading = true; errorMsg = null
+                        scope.launch {
+                            val f = UpdateChecker.downloadApk(context, u.apkUrl)
+                            downloading = false
+                            if (f != null) UpdateChecker.install(context, f)
+                            else errorMsg = "ডাউনলোড ব্যর্থ — আবার চেষ্টা করুন"
+                        }
+                    },
+                    enabled = !downloading
+                ) { Text(if (downloading) "ডাউনলোড…" else "আপডেট করুন") }
+            },
+            dismissButton = {
+                TextButton(onClick = { show = false }, enabled = !downloading) { Text("পরে") }
+            }
+        )
+    }
+}
