@@ -3,7 +3,6 @@ package com.dokanerhisab.app.ui.screens
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -68,13 +67,23 @@ fun MoreScreen(nav: NavHostController, rootVm: RootViewModel, onLogout: () -> Un
                 )
             }
 
+            val onPick: (MenuItem) -> Unit = { item ->
+                val route = item.route
+                if (route != null) {
+                    nav.navigate(route) { launchSingleTop = true }
+                } else {
+                    item.action?.invoke()
+                }
+            }
+
             MenuGroup(
                 "হিসাব ও রিপোর্ট",
                 listOf(
                     MenuItem("রিপোর্ট", Icons.Default.BarChart, Brand.Teal, route = R.REPORTS),
                     MenuItem("সব এন্ট্রি", Icons.Default.History, Color(0xFF2563EB), route = R.ENTRIES)
-                )
-            ) { item -> item.route?.let { nav.navigate(it) { launchSingleTop = true } } }
+                ),
+                onPick
+            )
 
             MenuGroup(
                 "তালিকা",
@@ -82,8 +91,9 @@ fun MoreScreen(nav: NavHostController, rootVm: RootViewModel, onLogout: () -> Un
                     MenuItem("পণ্য তালিকা", Icons.Default.Inventory2, Color(0xFF65A30D), route = R.PRODUCTS),
                     MenuItem("গ্রাহক", Icons.Default.Group, Color(0xFFDB2777), route = R.CUSTOMERS),
                     MenuItem("সরবরাহকারী", Icons.Default.LocalShipping, Color(0xFFEA580C), route = R.SUPPLIERS)
-                )
-            ) { item -> item.route?.let { nav.navigate(it) { launchSingleTop = true } } }
+                ),
+                onPick
+            )
 
             MenuGroup(
                 "অর্থ",
@@ -91,8 +101,9 @@ fun MoreScreen(nav: NavHostController, rootVm: RootViewModel, onLogout: () -> Un
                     MenuItem("খরচ", Icons.Default.Payments, Color(0xFFDC2626), route = R.EXPENSES),
                     MenuItem("বিনিয়োগ / সরঞ্জাম", Icons.Default.Savings, Color(0xFF0891B2), route = R.INVESTMENT),
                     MenuItem("ক্যাশ ও ব্যালেন্স", Icons.Default.AccountBalanceWallet, Color(0xFF059669), route = R.ACCOUNTS)
-                )
-            ) { item -> item.route?.let { nav.navigate(it) { launchSingleTop = true } } }
+                ),
+                onPick
+            )
 
             MenuGroup(
                 "অন্যান্য",
@@ -100,9 +111,9 @@ fun MoreScreen(nav: NavHostController, rootVm: RootViewModel, onLogout: () -> Un
                     MenuItem("সেটিংস", Icons.Default.Settings, Color(0xFF64748B), route = R.SETTINGS),
                     MenuItem("সার্ভার বদলান", Icons.Default.Refresh, Color(0xFF7C3AED), action = onChangeServer),
                     MenuItem("লগআউট", Icons.AutoMirrored.Filled.ExitToApp, MaterialTheme.colorScheme.error, action = onLogout)
-                )
-            ) { item -> item.action?.invoke() }
-            Spacer(Modifier.height(80.dp))
+                ),
+                onPick
+            )
         }
     }
 }

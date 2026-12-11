@@ -72,6 +72,7 @@ import com.dokanerhisab.app.ui.components.IconTile
 import com.dokanerhisab.app.ui.components.SecretAmount
 import com.dokanerhisab.app.ui.components.SectionCard
 import com.dokanerhisab.app.ui.theme.Brand
+import com.dokanerhisab.app.ui.theme.LocalPalette
 import kotlinx.coroutines.launch
 
 @Composable
@@ -143,7 +144,6 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
                         onClick = { nav.navigate(R.ENTRIES) { launchSingleTop = true } },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("সব এন্ট্রি দেখুন") }
-                    Spacer(Modifier.height(80.dp))
                 }
             }
         }
@@ -152,11 +152,12 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
 
 @Composable
 private fun HeroCard(d: DashboardDto, privacy: Boolean, bnDigits: Boolean) {
+    val gradient = LocalPalette.current.gradient
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.extraLarge)
-            .background(Brush.linearGradient(Brand.Gradient))
+            .background(Brush.linearGradient(gradient))
             .padding(20.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {

@@ -26,6 +26,9 @@ class Prefs private constructor(private val sp: SharedPreferences) {
     private val _theme = MutableStateFlow(sp.getString(KEY_THEME, "light") ?: "light")
     val theme: StateFlow<String> = _theme
 
+    private val _themeColor = MutableStateFlow(sp.getString(KEY_THEME_COLOR, "emerald") ?: "emerald")
+    val themeColor: StateFlow<String> = _themeColor
+
     private val _bnDigits = MutableStateFlow(sp.getBoolean(KEY_BN, false))
     val bnDigits: StateFlow<Boolean> = _bnDigits
 
@@ -62,6 +65,11 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         _theme.value = v
     }
 
+    fun setThemeColor(v: String) {
+        sp.edit().putString(KEY_THEME_COLOR, v).apply()
+        _themeColor.value = v
+    }
+
     fun setBnDigits(v: Boolean) {
         sp.edit().putBoolean(KEY_BN, v).apply()
         _bnDigits.value = v
@@ -85,6 +93,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         private const val KEY_CSRF = "dh_csrf"
         private const val KEY_USER = "username"
         private const val KEY_THEME = "theme"
+        private const val KEY_THEME_COLOR = "theme_color"
         private const val KEY_BN = "bn_digits"
         private const val KEY_PRIVACY = "privacy"
 

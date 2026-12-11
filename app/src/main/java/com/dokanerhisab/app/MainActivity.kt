@@ -25,6 +25,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CompositionLocalProvider(LocalApp provides container) {
                 val theme by container.prefs.theme.collectAsState()
+                val themeColor by container.prefs.themeColor.collectAsState()
                 val dark = when (theme) {
                     "dark" -> true
                     "light" -> false
@@ -39,7 +40,7 @@ class MainActivity : ComponentActivity() {
                         controller.isAppearanceLightNavigationBars = !dark
                     }
                 }
-                DokanerTheme(darkTheme = dark) {
+                DokanerTheme(darkTheme = dark, themeColor = themeColor) {
                     val rootVm: RootViewModel = viewModel(factory = object : ViewModelProvider.Factory {
                         @Suppress("UNCHECKED_CAST")
                         override fun <VM : ViewModel> create(modelClass: Class<VM>): VM = RootViewModel(container) as VM

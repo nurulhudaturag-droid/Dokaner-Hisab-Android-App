@@ -2,8 +2,6 @@ package com.dokanerhisab.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -321,7 +319,6 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
                 if (payment.due > 0 && customerId == null && customerName.isBlank()) { error = "বাকি রাখলে গ্রাহক নির্বাচন করুন"; return@LoadingButton }
                 doSave(false)
             })
-            Spacer(Modifier.height(80.dp))
         }
     }
 
