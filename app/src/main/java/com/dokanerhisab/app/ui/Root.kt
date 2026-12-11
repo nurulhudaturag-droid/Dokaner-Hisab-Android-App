@@ -2,6 +2,7 @@ package com.dokanerhisab.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -238,7 +239,7 @@ private fun MainBottomBar(current: String?, onHome: () -> Unit, onNavigate: (Str
 }
 
 @Composable
-private fun NavTab(
+private fun RowScope.NavTab(
     label: String,
     icon: ImageVector,
     selected: Boolean,
