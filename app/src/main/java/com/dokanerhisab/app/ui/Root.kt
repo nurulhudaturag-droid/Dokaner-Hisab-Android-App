@@ -23,6 +23,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,8 +34,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
@@ -43,6 +47,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.dokanerhisab.app.AppContainer
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.ui.screens.AccountsScreen
 import com.dokanerhisab.app.ui.screens.ConnectScreen
 import com.dokanerhisab.app.ui.screens.CustomerStatementScreen
@@ -178,6 +183,22 @@ fun DokanerRoot(rootVm: RootViewModel) {
 @Composable
 fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: () -> Unit) {
     val nav = rememberNavController()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        var paused = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> paused = true
+                Lifecycle.Event.ON_RESUME -> if (paused) {
+                    paused = false
+                    LiveRefresh.bump()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val backEntry by nav.currentBackStackEntryAsState()
     val current = backEntry?.destination?.route
     val showBar = current == R.DASHBOARD || current == R.NEW || current == R.SALE ||

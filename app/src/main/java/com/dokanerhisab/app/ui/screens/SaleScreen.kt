@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.ui.EntrySave
@@ -56,6 +57,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     var mode by remember { mutableStateOf("product") }
     var date by remember { mutableStateOf(Dates.today()) }
@@ -93,10 +95,10 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var editId by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(refreshTick) {
         fun cache() = container.cache
         launch {
-            when (val r = CacheIO.load(cache(), container.api.json, "sale:customers", ttlMs = 120_000L) {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:customers") {
                 container.dokaner.customers(null)
             }) {
                 is CacheIO.LoadResult.Value -> customers = r.data
@@ -104,7 +106,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
             }
         }
         launch {
-            when (val r = CacheIO.load(cache(), container.api.json, "sale:products", ttlMs = 120_000L) {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:products") {
                 container.dokaner.products(q = null, kind = "normal")
             }) {
                 is CacheIO.LoadResult.Value -> products = r.data
@@ -112,7 +114,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
             }
         }
         launch {
-            when (val r = CacheIO.load(cache(), container.api.json, "sale:top", ttlMs = 120_000L) {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:top") {
                 container.dokaner.topSales("sale_product", 8)
             }) {
                 is CacheIO.LoadResult.Value -> frequent = r.data

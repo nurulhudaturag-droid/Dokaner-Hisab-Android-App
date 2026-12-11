@@ -60,6 +60,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.DashboardDto
 import com.dokanerhisab.app.data.api.PeriodDto
 import com.dokanerhisab.app.domain.Bangla
@@ -81,15 +82,16 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
     var data by remember { mutableStateOf(com.dokanerhisab.app.data.DataCache.get<DashboardDto>("dashboard")) }
     var loading by remember { mutableStateOf(data == null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (data == null) loading = true
         error = null
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, "dashboard", force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, "dashboard") {
                 container.dokaner.dashboard()
             }) {
                 is CacheIO.LoadResult.Value -> { data = r.data; loading = false }
@@ -98,7 +100,7 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(refreshTick) { load() }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
@@ -120,7 +122,7 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
                         contentDescription = if (privacy) "টাকা দেখান" else "টাকা লুকান"
                     )
                 }
-                IconButton(onClick = { load(force = true) }) { Icon(Icons.Default.Refresh, contentDescription = "রিফ্রেশ") }
+                IconButton(onClick = { load() }) { Icon(Icons.Default.Refresh, contentDescription = "রিফ্রেশ") }
             }
 
             val d = data
@@ -293,10 +295,9 @@ private fun QuickAction(
 private fun PeriodCards(d: DashboardDto, privacy: Boolean, bnDigits: Boolean) {
     SectionCard("বিক্রি ও খরচ", icon = Icons.Default.Storefront, accent = Brand.Teal) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("", modifier = Modifier.weight(0.6f))
+            Text("", modifier = Modifier.weight(0.5f))
             PeriodHeader("বিক্রি", Modifier.weight(1f))
             PeriodHeader("খরচ", Modifier.weight(1f))
-            PeriodHeader("লাভ", Modifier.weight(1f))
         }
         HorizontalDivider()
         PeriodRow("আজ", d.periods.today, privacy, bnDigits)
@@ -321,7 +322,7 @@ private fun PeriodRow(label: String, p: PeriodDto, privacy: Boolean, bnDigits: B
     val sales = p.product_sales + p.service_income + p.recharge_sales + p.commission_income
     val valueStyle = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.End)
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
+        Text(label, modifier = Modifier.weight(0.5f), style = MaterialTheme.typography.bodyMedium)
         SecretAmount(
             sales, privacy, bnDigits,
             Modifier.weight(1f), valueStyle, MaterialTheme.colorScheme.primary
@@ -329,11 +330,6 @@ private fun PeriodRow(label: String, p: PeriodDto, privacy: Boolean, bnDigits: B
         SecretAmount(
             p.expenses, privacy, bnDigits,
             Modifier.weight(1f), valueStyle, MaterialTheme.colorScheme.error
-        )
-        SecretAmount(
-            p.net_profit, privacy, bnDigits,
-            Modifier.weight(1f), valueStyle,
-            if (p.net_profit >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
         )
     }
 }

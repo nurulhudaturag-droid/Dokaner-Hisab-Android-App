@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.ProductDto
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.domain.Operator
@@ -57,6 +58,7 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     var kind by rememberSaveable { mutableStateOf("normal") }
     var q by rememberSaveable { mutableStateOf("") }
@@ -82,12 +84,12 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
     var fDenom by remember { mutableStateOf<Long?>(null) }
     var fKind by remember { mutableStateOf("normal") }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (items.isEmpty()) loading = true
         error = null
         val key = "products:" + kind + ":" + lowStock + ":" + includeInactive + ":" + q.trim()
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, key) {
                 container.dokaner.products(q.ifBlank { null }, lowStock, includeInactive, kind, false)
             }) {
                 is CacheIO.LoadResult.Value -> { items = r.data; loading = false }
@@ -96,7 +98,7 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(kind, q, lowStock, includeInactive) {
+    LaunchedEffect(kind, q, lowStock, includeInactive, refreshTick) {
         delay(250)
         load()
     }
@@ -136,7 +138,7 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
             }.onSuccess {
                 busy = false; showForm = false
                 DataCache.invalidate("products")
-                load(force = true)
+                load()
             }.onFailure {
                 busy = false; formError = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message
             }
@@ -172,7 +174,7 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
             }
 
             if (loading) item { CircularProgressIndicator() }
-            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load() }) }
             else {
                 items(items, key = { it.id }) { p ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -191,7 +193,7 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
                                     runCatching { container.dokaner.deleteProduct(p.id) }
                                         .onSuccess {
                                             DataCache.invalidate("products")
-                                            load(force = true)
+                                            load()
                                         }
                                         .onFailure { error = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
                                 }

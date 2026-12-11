@@ -5,9 +5,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 /**
- * Cache-first loader: fresh memory value -> network -> memory/disk fallback.
- * JSON encoding/decoding runs on Dispatchers.Default so large responses never
- * block the UI thread.
+ * Cache-backed loader: always asks the network for fresh data, while cached memory/disk
+ * values only serve as an instant paint (screens seed their state from DataCache) and as
+ * an offline fallback. JSON encoding/decoding runs on Dispatchers.Default so large
+ * responses never block the UI thread.
  */
 object CacheIO {
 
@@ -20,16 +21,9 @@ object CacheIO {
         cache: CacheRepo,
         json: Json,
         key: String,
-        force: Boolean = false,
-        ttlMs: Long = 30_000L,
         crossinline fetch: suspend () -> T
     ): LoadResult<T> {
         val serializer = kotlinx.serialization.serializer<T>()
-
-        val memory = DataCache.get<T>(key)
-        if (!force && memory != null && DataCache.ageMs(key) <= ttlMs) {
-            return LoadResult.Value(memory, fromCache = true)
-        }
 
         return try {
             val value = withContext(Dispatchers.Default) { fetch() }
@@ -41,6 +35,7 @@ object CacheIO {
             }
             LoadResult.Value(value)
         } catch (e: Exception) {
+            val memory = DataCache.get<T>(key)
             if (memory != null) {
                 LoadResult.Value(memory, fromCache = true)
             } else {

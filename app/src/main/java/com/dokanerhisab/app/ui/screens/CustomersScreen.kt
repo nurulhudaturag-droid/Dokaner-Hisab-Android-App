@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.CustomerDto
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.Money
@@ -49,6 +50,7 @@ fun CustomersScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     var q by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf(DataCache.get<List<CustomerDto>>("customers:") ?: emptyList()) }
@@ -66,12 +68,12 @@ fun CustomersScreen(nav: NavHostController, rootVm: RootViewModel) {
     var ledgerRows by remember { mutableStateOf(emptyList<com.dokanerhisab.app.data.api.LedgerLineDto>()) }
     var ledgerDue by remember { mutableStateOf(0L) }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (items.isEmpty()) loading = true
         error = null
         val key = "customers:" + q.trim()
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, key) {
                 container.dokaner.customers(q.ifBlank { null })
             }) {
                 is CacheIO.LoadResult.Value -> { items = r.data; loading = false }
@@ -80,7 +82,7 @@ fun CustomersScreen(nav: NavHostController, rootVm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(q) {
+    LaunchedEffect(q, refreshTick) {
         delay(250)
         load()
     }
@@ -101,7 +103,7 @@ fun CustomersScreen(nav: NavHostController, rootVm: RootViewModel) {
                 OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নাম বা মোবাইল") }, singleLine = true)
             }
             if (loading) item { CircularProgressIndicator() }
-            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load() }) }
             else {
                 items(items, key = { it.id }) { c ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -148,7 +150,7 @@ fun CustomersScreen(nav: NavHostController, rootVm: RootViewModel) {
                         }.onSuccess {
                             busy = false; showForm = false
                             DataCache.invalidate("customers")
-                            load(force = true)
+                            load()
                         }
                             .onFailure { busy = false; formError = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
                     }

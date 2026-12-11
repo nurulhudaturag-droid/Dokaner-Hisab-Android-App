@@ -50,9 +50,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.BuildConfig
+import com.dokanerhisab.app.data.UpdateChecker
 import com.dokanerhisab.app.data.api.SettingsDto
 import com.dokanerhisab.app.ui.LocalApp
 import com.dokanerhisab.app.ui.RootViewModel
+import com.dokanerhisab.app.ui.UpdateController
 import com.dokanerhisab.app.ui.components.AppTopBar
 import com.dokanerhisab.app.ui.components.LoadingButton
 import com.dokanerhisab.app.ui.theme.Palettes
@@ -95,6 +98,8 @@ fun SettingsScreen(nav: NavHostController, rootVm: RootViewModel, onChangeServer
     var userMsg by remember { mutableStateOf<String?>(null) }
 
     var syncMsg by remember { mutableStateOf<String?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateMsg by remember { mutableStateOf<String?>(null) }
 
     // backup / restore state
     var backupMsg by remember { mutableStateOf<String?>(null) }
@@ -314,6 +319,29 @@ fun SettingsScreen(nav: NavHostController, rootVm: RootViewModel, onChangeServer
                 }
             })
             syncMsg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
+
+            SectionTitle("আপডেট")
+            OutlinedButton(
+                onClick = {
+                    if (checkingUpdate) return@OutlinedButton
+                    checkingUpdate = true; updateMsg = null
+                    scope.launch {
+                        val u = UpdateChecker.check()
+                        checkingUpdate = false
+                        when {
+                            u == null -> updateMsg = "চেক করা যায়নি — ইন্টারনেট সংযোগ দেখুন"
+                            u.versionCode > BuildConfig.VERSION_CODE && u.apkUrl.isNotBlank() -> {
+                                updateMsg = "নতুন সংস্করণ ${u.versionName} পাওয়া গেছে"
+                                UpdateController.show(u)
+                            }
+                            else -> updateMsg = "আপনি সর্বশেষ সংস্করণ (v${u.versionName}) ব্যবহার করছেন"
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !checkingUpdate
+            ) { Text(if (checkingUpdate) "চেক হচ্ছে…" else "আপডেট চেক করুন") }
+            updateMsg?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
 
             SectionTitle("সার্ভার")
             TextButton(onClick = onChangeServer, modifier = Modifier.fillMaxWidth()) { Text("সার্ভার বদলান") }

@@ -21,11 +21,6 @@ object DataCache {
     @Suppress("UNCHECKED_CAST")
     fun <T> get(key: String): T? = slots[key]?.value as? T
 
-    fun ageMs(key: String): Long {
-        val at = slots[key]?.updatedAt ?: 0L
-        return if (at == 0L) Long.MAX_VALUE else (System.currentTimeMillis() - at).coerceAtLeast(0L)
-    }
-
     fun <T> put(key: String, value: T) {
         if (slots.size >= MAX_ENTRIES && !slots.containsKey(key)) {
             slots.entries.sortedBy { it.value.updatedAt }

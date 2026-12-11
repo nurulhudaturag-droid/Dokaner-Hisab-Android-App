@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.EntryDto
 import com.dokanerhisab.app.data.api.EntryLineDto
 import com.dokanerhisab.app.data.api.EntriesListDto
@@ -68,6 +69,7 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     var q by rememberSaveable { mutableStateOf("") }
     var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
@@ -85,12 +87,12 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
     var confirmDelete by remember { mutableStateOf<EntryDto?>(null) }
     var actionError by remember { mutableStateOf<String?>(null) }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (data == null) loading = true
         error = null
         val key = "entries:$from:$to:$typeFilter:${q.trim()}:$trash:$page"
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, key) {
                 container.dokaner.entries(from, to, typeFilter, q.ifBlank { null }, trash, page, 20)
             }) {
                 is CacheIO.LoadResult.Value -> { data = r.data; loading = false }
@@ -99,7 +101,7 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(from, to, typeFilter, q, trash, page) {
+    LaunchedEffect(from, to, typeFilter, q, trash, page, refreshTick) {
         delay(250)
         load()
     }
@@ -147,7 +149,7 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
             }
 
             if (loading) item { CircularProgressIndicator() }
-            else if (error != null && data == null) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else if (error != null && data == null) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load() }) }
             else {
                 val d = data
                 if (d != null) {
@@ -255,13 +257,13 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
                         TextButton(onClick = {
                             scope.launch {
                                 runCatching { container.dokaner.restoreEntry(det.id, false) }
-                                    .onSuccess { detail = null; DataCache.invalidate("entries"); load(force = true) }
+                                    .onSuccess { detail = null; DataCache.invalidate("entries"); load() }
                                     .onFailure { e ->
                                         val code = (e as? com.dokanerhisab.app.data.api.ApiException)?.code
                                         if (code == "NEGATIVE_BALANCE") {
                                             scope.launch {
                                                 runCatching { container.dokaner.restoreEntry(det.id, true) }
-                                                    .onSuccess { detail = null; DataCache.invalidate("entries"); load(force = true) }
+                                                    .onSuccess { detail = null; DataCache.invalidate("entries"); load() }
                                                     .onFailure { ex -> actionError = ex.message }
                                             }
                                         } else actionError = e.message
@@ -286,7 +288,7 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
                     confirmDelete = null
                     scope.launch {
                         runCatching { container.dokaner.deleteEntry(cd.id) }
-                            .onSuccess { detail = null; DataCache.invalidate("entries"); load(force = true) }
+                            .onSuccess { detail = null; DataCache.invalidate("entries"); load() }
                             .onFailure { e -> actionError = e.message }
                     }
                 }) { Text("হ্যাঁ, মুছুন") }

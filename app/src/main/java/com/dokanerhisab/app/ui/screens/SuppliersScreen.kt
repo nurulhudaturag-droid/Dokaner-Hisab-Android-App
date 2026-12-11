@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.InvoiceDto
 import com.dokanerhisab.app.data.api.SupplierDto
 import com.dokanerhisab.app.domain.Dates
@@ -48,6 +50,7 @@ import kotlinx.coroutines.launch
 fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     var q by rememberSaveable { mutableStateOf("") }
     var items by remember { mutableStateOf(DataCache.get<List<SupplierDto>>("suppliers:") ?: emptyList()) }
@@ -70,12 +73,12 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
     var invImage by remember { mutableStateOf<String?>(null) }
     var invError by remember { mutableStateOf<String?>(null) }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (items.isEmpty()) loading = true
         error = null
         val key = "suppliers:" + q.trim()
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, key) {
                 container.dokaner.suppliers(q.ifBlank { null })
             }) {
                 is CacheIO.LoadResult.Value -> { items = r.data; loading = false }
@@ -89,7 +92,7 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
         scope.launch { runCatching { container.dokaner.supplierInvoices(s.id) }.onSuccess { invoices = it } }
     }
 
-    LaunchedEffect(q) {
+    LaunchedEffect(q, refreshTick) {
         delay(250)
         load()
     }
@@ -110,7 +113,7 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
                 OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নাম বা মোবাইল") }, singleLine = true)
             }
             if (loading) item { CircularProgressIndicator() }
-            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load() }) }
             else {
                 items(items, key = { it.id }) { s ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -150,7 +153,7 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
                         }.onSuccess {
                             busy = false; showForm = false
                             DataCache.invalidate("suppliers")
-                            load(force = true)
+                            load()
                         }
                             .onFailure { busy = false; formError = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
                     }

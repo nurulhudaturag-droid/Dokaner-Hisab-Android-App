@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.dokanerhisab.app.data.CacheIO
 import com.dokanerhisab.app.data.DataCache
+import com.dokanerhisab.app.data.LiveRefresh
 import com.dokanerhisab.app.data.api.CustomerDto
 import com.dokanerhisab.app.data.api.DuesDto
 import com.dokanerhisab.app.domain.Dates
@@ -53,6 +54,7 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
+    val refreshTick by LiveRefresh.tick.collectAsState()
 
     val initial = remember { DataCache.get<DuesDto>(DUES_KEY) }
     var customers by remember { mutableStateOf(initial?.customers ?: emptyList()) }
@@ -66,11 +68,11 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
     var busy by remember { mutableStateOf(false) }
     var modalError by remember { mutableStateOf<String?>(null) }
 
-    fun load(force: Boolean = false) {
+    fun load() {
         if (customers.isEmpty()) loading = true
         error = null
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, DUES_KEY, force) {
+            when (val r = CacheIO.load(container.cache, container.api.json, DUES_KEY) {
                 container.dokaner.dues()
             }) {
                 is CacheIO.LoadResult.Value -> {
@@ -81,7 +83,7 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
         }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(refreshTick) { load() }
 
     Surface(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -99,7 +101,7 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
                 }
             }
             if (loading) item { CircularProgressIndicator() }
-            else if (error != null && customers.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else if (error != null && customers.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load() }) }
             else {
                 items(customers, key = { it.id }) { c ->
                     Card(modifier = Modifier.fillMaxWidth()) {
@@ -154,8 +156,8 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
                             })
                         }.toString()
                         when (val r = EntrySave.save(container.api, container.queue, payload, null, false)) {
-                            is EntrySave.Result.Ok -> { busy = false; selected = null; load(force = true) }
-                            is EntrySave.Result.Queued -> { busy = false; selected = null; load(force = true) }
+                            is EntrySave.Result.Ok -> { busy = false; selected = null; load() }
+                            is EntrySave.Result.Queued -> { busy = false; selected = null; load() }
                             is EntrySave.Result.Fail -> { busy = false; modalError = r.message }
                         }
                     }

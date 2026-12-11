@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,7 +21,19 @@ import androidx.compose.ui.unit.dp
 import com.dokanerhisab.app.BuildConfig
 import com.dokanerhisab.app.data.UpdateChecker
 import com.dokanerhisab.app.data.UpdateInfo
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+
+/** Lets any screen (e.g. Settings) hand a found update to the global install dialog. */
+object UpdateController {
+    private val _pending = MutableStateFlow<UpdateInfo?>(null)
+    val pending: StateFlow<UpdateInfo?> = _pending.asStateFlow()
+
+    fun show(info: UpdateInfo) { _pending.value = info }
+    fun consume() { _pending.value = null }
+}
 
 /**
  * Checks GitHub for a newer APK at most once every 6 hours and shows an install dialog.
@@ -42,9 +55,16 @@ fun AutoUpdateLauncher() {
         prefs.setLastUpdateCheck(now)
         val u = UpdateChecker.check()
         if (u != null && u.versionCode > BuildConfig.VERSION_CODE && u.apkUrl.isNotBlank()) {
-            info = u
-            show = true
+            UpdateController.show(u)
         }
+    }
+
+    val pending by UpdateController.pending.collectAsState()
+    LaunchedEffect(pending) {
+        val p = pending ?: return@LaunchedEffect
+        UpdateController.consume()
+        info = p
+        show = true
     }
 
     val u = info
