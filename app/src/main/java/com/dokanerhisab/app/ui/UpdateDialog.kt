@@ -23,7 +23,7 @@ import com.dokanerhisab.app.data.UpdateInfo
 import kotlinx.coroutines.launch
 
 /**
- * Checks GitHub for a newer APK once per app launch and shows an install dialog.
+ * Checks GitHub for a newer APK at most once every 6 hours and shows an install dialog.
  * Drop this anywhere above the content; it renders as an overlay dialog.
  */
 @Composable

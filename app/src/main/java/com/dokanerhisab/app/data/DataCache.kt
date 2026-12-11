@@ -16,6 +16,8 @@ object DataCache {
 
     private val slots = ConcurrentHashMap<String, Slot>()
 
+    private const val MAX_ENTRIES = 200
+
     @Suppress("UNCHECKED_CAST")
     fun <T> get(key: String): T? = slots[key]?.value as? T
 
@@ -25,6 +27,11 @@ object DataCache {
     }
 
     fun <T> put(key: String, value: T) {
+        if (slots.size >= MAX_ENTRIES && !slots.containsKey(key)) {
+            slots.entries.sortedBy { it.value.updatedAt }
+                .take(MAX_ENTRIES / 2)
+                .forEach { slots.remove(it.key) }
+        }
         val slot = slots.getOrPut(key) { Slot() }
         slot.value = value
         slot.updatedAt = System.currentTimeMillis()
