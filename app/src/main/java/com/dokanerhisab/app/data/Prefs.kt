@@ -80,6 +80,12 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         _privacy.value = v
     }
 
+    fun lastUpdateCheck(): Long = sp.getLong(KEY_UPDATE_CHECK, 0L)
+
+    fun setLastUpdateCheck(v: Long) {
+        sp.edit().putLong(KEY_UPDATE_CHECK, v).apply()
+    }
+
     fun clearAuth() {
         setSession(null)
         setCsrf(null)
@@ -96,6 +102,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
         private const val KEY_THEME_COLOR = "theme_color"
         private const val KEY_BN = "bn_digits"
         private const val KEY_PRIVACY = "privacy"
+        private const val KEY_UPDATE_CHECK = "update_checked_at"
 
         @Volatile
         private var instance: Prefs? = null

@@ -36,6 +36,10 @@ fun AutoUpdateLauncher() {
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
+        val prefs = LocalApp.current.prefs
+        val now = System.currentTimeMillis()
+        if (now - prefs.lastUpdateCheck() < UPDATE_CHECK_INTERVAL_MS) return@LaunchedEffect
+        prefs.setLastUpdateCheck(now)
         val u = UpdateChecker.check()
         if (u != null && u.versionCode > BuildConfig.VERSION_CODE && u.apkUrl.isNotBlank()) {
             info = u
@@ -78,3 +82,5 @@ fun AutoUpdateLauncher() {
         )
     }
 }
+
+private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60 * 60 * 1000

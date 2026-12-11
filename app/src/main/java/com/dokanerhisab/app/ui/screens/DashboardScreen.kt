@@ -81,19 +81,18 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
-    var data by remember { mutableStateOf<DashboardDto?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var data by remember { mutableStateOf(com.dokanerhisab.app.data.DataCache.get<DashboardDto>("dashboard")) }
+    var loading by remember { mutableStateOf(data == null) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    fun load() {
-        loading = true
+    fun load(force: Boolean = false) {
+        if (data == null) loading = true
         error = null
         scope.launch {
-            when (val r = CacheIO.load(container.cache, container.api.json, "dashboard") {
+            when (val r = CacheIO.load(container.cache, container.api.json, "dashboard", force) {
                 container.dokaner.dashboard()
             }) {
                 is CacheIO.LoadResult.Value -> { data = r.data; loading = false }
-                is CacheIO.LoadResult.FromCache -> { data = r.data; loading = false }
                 is CacheIO.LoadResult.Error -> { error = r.message; loading = false }
             }
         }
@@ -121,7 +120,7 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
                         contentDescription = if (privacy) "টাকা দেখান" else "টাকা লুকান"
                     )
                 }
-                IconButton(onClick = { load() }) { Icon(Icons.Default.Refresh, contentDescription = "রিফ্রেশ") }
+                IconButton(onClick = { load(force = true) }) { Icon(Icons.Default.Refresh, contentDescription = "রিফ্রেশ") }
             }
 
             val d = data

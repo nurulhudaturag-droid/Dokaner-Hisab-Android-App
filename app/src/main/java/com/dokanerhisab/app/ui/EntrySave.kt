@@ -1,5 +1,6 @@
 package com.dokanerhisab.app.ui
 
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.ApiClient
 import com.dokanerhisab.app.data.api.ApiException
 import com.dokanerhisab.app.data.api.DokanerApi
@@ -36,7 +37,9 @@ object EntrySave {
     ): Result {
         val body = if (force) withForce(api, payload) else payload
         return try {
-            Result.Ok(DokanerApi(api).saveEntry(body, entryId))
+            val entry = DokanerApi(api).saveEntry(body, entryId)
+            DataCache.clear()
+            Result.Ok(entry)
         } catch (e: ApiException) {
             val clientError = e.status in 400..499 && e.status != 401 && e.status != 429
             if (clientError) Result.Fail(e.message ?: "সংরক্ষণ ব্যর্থ", e.code, e.status)

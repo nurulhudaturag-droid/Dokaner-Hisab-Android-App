@@ -2,10 +2,13 @@ package com.dokanerhisab.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,11 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.ProductDto
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.domain.Operator
@@ -40,6 +46,7 @@ import com.dokanerhisab.app.ui.components.LoadingButton
 import com.dokanerhisab.app.ui.components.MoneyInput
 import com.dokanerhisab.app.ui.components.ProductImageField
 import com.dokanerhisab.app.ui.components.SecretAmount
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -51,12 +58,12 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
 
-    var kind by remember { mutableStateOf("normal") }
-    var q by remember { mutableStateOf("") }
-    var lowStock by remember { mutableStateOf(false) }
-    var includeInactive by remember { mutableStateOf(false) }
-    var items by remember { mutableStateOf(emptyList<ProductDto>()) }
-    var loading by remember { mutableStateOf(true) }
+    var kind by rememberSaveable { mutableStateOf("normal") }
+    var q by rememberSaveable { mutableStateOf("") }
+    var lowStock by rememberSaveable { mutableStateOf(false) }
+    var includeInactive by rememberSaveable { mutableStateOf(false) }
+    var items by remember { mutableStateOf(DataCache.get<List<ProductDto>>("products:normal:false:false:") ?: emptyList()) }
+    var loading by remember { mutableStateOf(items.isEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
     var editing by remember { mutableStateOf<ProductDto?>(null) }
@@ -75,16 +82,24 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
     var fDenom by remember { mutableStateOf<Long?>(null) }
     var fKind by remember { mutableStateOf("normal") }
 
-    fun load() {
-        loading = true; error = null
+    fun load(force: Boolean = false) {
+        if (items.isEmpty()) loading = true
+        error = null
+        val key = "products:" + kind + ":" + lowStock + ":" + includeInactive + ":" + q.trim()
         scope.launch {
-            runCatching { container.dokaner.products(q.ifBlank { null }, lowStock, includeInactive, kind, false) }
-                .onSuccess { items = it; loading = false }
-                .onFailure { error = it.message; loading = false }
+            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+                container.dokaner.products(q.ifBlank { null }, lowStock, includeInactive, kind, false)
+            }) {
+                is CacheIO.LoadResult.Value -> { items = r.data; loading = false }
+                is CacheIO.LoadResult.Error -> { error = r.message; loading = false }
+            }
         }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(kind, q, lowStock, includeInactive) {
+        delay(250)
+        load()
+    }
 
     fun openForm(p: ProductDto?) {
         editing = p
@@ -119,7 +134,9 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
             runCatching {
                 if (editing == null) container.dokaner.product(body) else container.dokaner.updateProduct(editing!!.id, body)
             }.onSuccess {
-                busy = false; showForm = false; load()
+                busy = false; showForm = false
+                DataCache.invalidate("products")
+                load(force = true)
             }.onFailure {
                 busy = false; formError = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message
             }
@@ -127,42 +144,59 @@ fun ProductsScreen(nav: NavHostController, rootVm: RootViewModel) {
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("পণ্য তালিকা", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { openForm(null) }) { Text("+ নতুন") }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("পণ্য তালিকা", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { openForm(null) }) { Text("+ নতুন") }
+                }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = kind == "normal", onClick = { kind = "normal"; load() }, label = { Text("সাধারণ") })
-                FilterChip(selected = kind == "minute_card", onClick = { kind = "minute_card"; load() }, label = { Text("মিনিট কার্ড") })
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = kind == "normal", onClick = { kind = "normal" }, label = { Text("সাধারণ") })
+                    FilterChip(selected = kind == "minute_card", onClick = { kind = "minute_card" }, label = { Text("মিনিট কার্ড") })
+                }
             }
-            OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("খুঁজুন") }, singleLine = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = lowStock, onClick = { lowStock = !lowStock; load() }, label = { Text("লো স্টক") })
-                FilterChip(selected = includeInactive, onClick = { includeInactive = !includeInactive; load() }, label = { Text("নিষ্ক্রিয় সহ") })
+            item {
+                OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("খুঁজুন") }, singleLine = true)
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = lowStock, onClick = { lowStock = !lowStock }, label = { Text("লো স্টক") })
+                    FilterChip(selected = includeInactive, onClick = { includeInactive = !includeInactive }, label = { Text("নিষ্ক্রিয় সহ") })
+                }
             }
 
-            if (loading) CircularProgressIndicator()
-            else if (error != null) ErrorState(error ?: "ব্যর্থ", onRetry = { load() })
-            else items.forEach { p ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(p.name + (if (p.stock_qty <= 0) "  (স্টক শেষ)" else ""), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "স্টক: ${p.stock_qty} | দাম: " + Money.format(p.sell_price, bnDigits = bnDigits),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                        SecretAmount(p.stock_value, privacy, bnDigits)
-                        TextButton(onClick = { openForm(p) }) { Text("এডিট") }
-                        TextButton(onClick = {
-                            scope.launch {
-                                runCatching { container.dokaner.deleteProduct(p.id) }
-                                    .onSuccess { load() }
-                                    .onFailure { error = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
+            if (loading) item { CircularProgressIndicator() }
+            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else {
+                items(items, key = { it.id }) { p ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(p.name + (if (p.stock_qty <= 0) "  (স্টক শেষ)" else ""), style = MaterialTheme.typography.bodyLarge)
+                                Text(
+                                    "স্টক: ${p.stock_qty} | দাম: " + Money.format(p.sell_price, bnDigits = bnDigits),
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
-                        }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                            SecretAmount(p.stock_value, privacy, bnDigits)
+                            TextButton(onClick = { openForm(p) }) { Text("এডিট") }
+                            TextButton(onClick = {
+                                scope.launch {
+                                    runCatching { container.dokaner.deleteProduct(p.id) }
+                                        .onSuccess {
+                                            DataCache.invalidate("products")
+                                            load(force = true)
+                                        }
+                                        .onFailure { error = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
+                                }
+                            }) { Text("মুছুন", color = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }

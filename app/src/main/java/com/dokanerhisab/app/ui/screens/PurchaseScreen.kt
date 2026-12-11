@@ -28,6 +28,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.InvoiceDto
 import com.dokanerhisab.app.data.api.ProductDto
 import com.dokanerhisab.app.data.api.SupplierDto
@@ -72,8 +74,12 @@ fun PurchaseScreen(nav: NavHostController, rootVm: RootViewModel) {
 
     var tab by remember { mutableStateOf("normal") }
     var date by remember { mutableStateOf(Dates.today()) }
-    var suppliers by remember { mutableStateOf(emptyList<SupplierDto>()) }
-    var products by remember { mutableStateOf(emptyList<ProductDto>()) }
+    var suppliers by remember {
+        mutableStateOf(DataCache.get<List<SupplierDto>>("purchase:suppliers") ?: emptyList())
+    }
+    var products by remember {
+        mutableStateOf(DataCache.get<List<ProductDto>>("purchase:products") ?: emptyList())
+    }
     var invoices by remember { mutableStateOf(emptyList<InvoiceDto>()) }
 
     var supplierId by remember { mutableStateOf<Long?>(null) }
@@ -91,9 +97,21 @@ fun PurchaseScreen(nav: NavHostController, rootVm: RootViewModel) {
     var editId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) {
-        scope.launch {
-            runCatching { container.dokaner.suppliers(null) }.onSuccess { suppliers = it }
-            runCatching { container.dokaner.products(q = null, kind = "normal") }.onSuccess { products = it }
+        launch {
+            when (val r = CacheIO.load(container.cache, container.api.json, "purchase:suppliers", ttlMs = 120_000L) {
+                container.dokaner.suppliers(null)
+            }) {
+                is CacheIO.LoadResult.Value -> suppliers = r.data
+                is CacheIO.LoadResult.Error -> Unit
+            }
+        }
+        launch {
+            when (val r = CacheIO.load(container.cache, container.api.json, "purchase:products", ttlMs = 120_000L) {
+                container.dokaner.products(q = null, kind = "normal")
+            }) {
+                is CacheIO.LoadResult.Value -> products = r.data
+                is CacheIO.LoadResult.Error -> Unit
+            }
         }
         val pending = rootVm.pendingEdit.value
         if (pending != null && pending.first == R.PURCHASE) {

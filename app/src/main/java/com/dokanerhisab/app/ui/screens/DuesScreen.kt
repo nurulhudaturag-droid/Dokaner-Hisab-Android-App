@@ -2,12 +2,13 @@ package com.dokanerhisab.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -26,7 +27,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.CustomerDto
+import com.dokanerhisab.app.data.api.DuesDto
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.ui.EntrySave
@@ -42,15 +46,18 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+private const val DUES_KEY = "dues"
+
 @Composable
 fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
     val bnDigits by container.prefs.bnDigits.collectAsState()
 
-    var customers by remember { mutableStateOf(emptyList<CustomerDto>()) }
-    var total by remember { mutableStateOf(0L) }
-    var loading by remember { mutableStateOf(true) }
+    val initial = remember { DataCache.get<DuesDto>(DUES_KEY) }
+    var customers by remember { mutableStateOf(initial?.customers ?: emptyList()) }
+    var total by remember { mutableStateOf(initial?.total ?: 0L) }
+    var loading by remember { mutableStateOf(initial == null) }
     var error by remember { mutableStateOf<String?>(null) }
 
     var selected by remember { mutableStateOf<CustomerDto?>(null) }
@@ -59,40 +66,56 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
     var busy by remember { mutableStateOf(false) }
     var modalError by remember { mutableStateOf<String?>(null) }
 
-    fun load() {
-        loading = true; error = null
+    fun load(force: Boolean = false) {
+        if (customers.isEmpty()) loading = true
+        error = null
         scope.launch {
-            runCatching { container.dokaner.dues() }
-                .onSuccess { customers = it.customers; total = it.total; loading = false }
-                .onFailure { error = it.message; loading = false }
+            when (val r = CacheIO.load(container.cache, container.api.json, DUES_KEY, force) {
+                container.dokaner.dues()
+            }) {
+                is CacheIO.LoadResult.Value -> {
+                    customers = r.data.customers; total = r.data.total; loading = false
+                }
+                is CacheIO.LoadResult.Error -> { error = r.message; loading = false }
+            }
         }
     }
 
     LaunchedEffect(Unit) { load() }
 
     Surface(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("বাকি", style = MaterialTheme.typography.headlineSmall)
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("মোট বাকি", modifier = Modifier.weight(1f))
-                Text(Money.format(total, bnDigits = bnDigits), style = MaterialTheme.typography.titleMedium)
-            }
-            if (loading) CircularProgressIndicator()
-            else if (error != null) ErrorState(error ?: "ব্যর্থ", onRetry = { load() })
-            else customers.forEach { c ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(c.name, style = MaterialTheme.typography.bodyLarge)
-                            c.phone?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                        }
-                        Text(Money.format(c.due, bnDigits = bnDigits), color = MaterialTheme.colorScheme.error)
-                        OutlinedButton(onClick = { selected = c; amount = c.due; payment = PaymentValue(cash = c.due) }) { Text("আদায়") }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("বাকি", style = MaterialTheme.typography.headlineSmall)
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("মোট বাকি", modifier = Modifier.weight(1f))
+                        Text(Money.format(total, bnDigits = bnDigits), style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
-            if (!loading && error == null && customers.isEmpty()) {
-                Text("কেউ বাকি নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (loading) item { CircularProgressIndicator() }
+            else if (error != null && customers.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else {
+                items(customers, key = { it.id }) { c ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(c.name, style = MaterialTheme.typography.bodyLarge)
+                                c.phone?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            }
+                            Text(Money.format(c.due, bnDigits = bnDigits), color = MaterialTheme.colorScheme.error)
+                            OutlinedButton(onClick = { selected = c; amount = c.due; payment = PaymentValue(cash = c.due) }) { Text("আদায়") }
+                        }
+                    }
+                }
+                if (customers.isEmpty()) {
+                    item { Text("কেউ বাকি নেই।", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
             }
         }
     }
@@ -131,8 +154,8 @@ fun DuesScreen(nav: NavHostController, rootVm: RootViewModel) {
                             })
                         }.toString()
                         when (val r = EntrySave.save(container.api, container.queue, payload, null, false)) {
-                            is EntrySave.Result.Ok -> { busy = false; selected = null; load() }
-                            is EntrySave.Result.Queued -> { busy = false; selected = null; load() }
+                            is EntrySave.Result.Ok -> { busy = false; selected = null; load(force = true) }
+                            is EntrySave.Result.Queued -> { busy = false; selected = null; load(force = true) }
                             is EntrySave.Result.Fail -> { busy = false; modalError = r.message }
                         }
                     }

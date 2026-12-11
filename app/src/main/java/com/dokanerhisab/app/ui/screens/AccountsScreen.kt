@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.AccountsDto
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.Money
@@ -53,8 +55,8 @@ fun AccountsScreen(nav: NavHostController, rootVm: RootViewModel) {
     val bnDigits by container.prefs.bnDigits.collectAsState()
     val privacy by container.prefs.privacy.collectAsState()
 
-    var accounts by remember { mutableStateOf<AccountsDto?>(null) }
-    var loading by remember { mutableStateOf(true) }
+    var accounts by remember { mutableStateOf(DataCache.get<AccountsDto>("accounts")) }
+    var loading by remember { mutableStateOf(accounts == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var tab by remember { mutableStateOf("balance") }
 
@@ -89,12 +91,16 @@ fun AccountsScreen(nav: NavHostController, rootVm: RootViewModel) {
     var message by remember { mutableStateOf<String?>(null) }
     var pendingPayload by remember { mutableStateOf<String?>(null) }
 
-    fun load() {
-        loading = true; error = null
+    fun load(force: Boolean = false) {
+        if (accounts == null) loading = true
+        error = null
         scope.launch {
-            runCatching { container.dokaner.accounts() }
-                .onSuccess { accounts = it; loading = false }
-                .onFailure { error = it.message; loading = false }
+            when (val r = CacheIO.load(container.cache, container.api.json, "accounts", force) {
+                container.dokaner.accounts()
+            }) {
+                is CacheIO.LoadResult.Value -> { accounts = r.data; loading = false }
+                is CacheIO.LoadResult.Error -> { error = r.message; loading = false }
+            }
         }
     }
 
@@ -105,8 +111,8 @@ fun AccountsScreen(nav: NavHostController, rootVm: RootViewModel) {
         scope.launch {
             val body = if (force) EntrySave.withForce(container.api, payload) else payload
             when (val r = EntrySave.save(container.api, container.queue, body, null, force)) {
-                is EntrySave.Result.Ok -> { busy = false; message = "সংরক্ষিত"; load() }
-                is EntrySave.Result.Queued -> { busy = false; message = "অফলাইনে সংরক্ষিত — সিঙ্কের অপেক্ষায়"; load() }
+                is EntrySave.Result.Ok -> { busy = false; message = "সংরক্ষিত"; load(force = true) }
+                is EntrySave.Result.Queued -> { busy = false; message = "অফলাইনে সংরক্ষিত — সিঙ্কের অপেক্ষায়"; load(force = true) }
                 is EntrySave.Result.Fail -> {
                     busy = false
                     if (r.code == "NEGATIVE_BALANCE") { pendingPayload = payload; showForce = true } else formError = r.message

@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.ui.EntrySave
@@ -58,9 +60,15 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     var mode by remember { mutableStateOf("product") }
     var date by remember { mutableStateOf(Dates.today()) }
 
-    var customers by remember { mutableStateOf(emptyList<com.dokanerhisab.app.data.api.CustomerDto>()) }
-    var products by remember { mutableStateOf(emptyList<com.dokanerhisab.app.data.api.ProductDto>()) }
-    var frequent by remember { mutableStateOf(emptyList<com.dokanerhisab.app.data.api.TopItemDto>()) }
+    var customers by remember {
+        mutableStateOf(DataCache.get<List<com.dokanerhisab.app.data.api.CustomerDto>>("sale:customers") ?: emptyList())
+    }
+    var products by remember {
+        mutableStateOf(DataCache.get<List<com.dokanerhisab.app.data.api.ProductDto>>("sale:products") ?: emptyList())
+    }
+    var frequent by remember {
+        mutableStateOf(DataCache.get<List<com.dokanerhisab.app.data.api.TopItemDto>>("sale:top") ?: emptyList())
+    }
 
     var customerId by remember { mutableStateOf<Long?>(null) }
     var customerName by remember { mutableStateOf("") }
@@ -86,10 +94,30 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     var editId by remember { mutableStateOf<Long?>(null) }
 
     LaunchedEffect(Unit) {
-        scope.launch {
-            runCatching { container.dokaner.customers(null) }.onSuccess { customers = it }
-            runCatching { container.dokaner.products(q = null, kind = "normal") }.onSuccess { products = it }
-            runCatching { container.dokaner.topSales("sale_product", 8) }.onSuccess { frequent = it }
+        fun cache() = container.cache
+        launch {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:customers", ttlMs = 120_000L) {
+                container.dokaner.customers(null)
+            }) {
+                is CacheIO.LoadResult.Value -> customers = r.data
+                is CacheIO.LoadResult.Error -> Unit
+            }
+        }
+        launch {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:products", ttlMs = 120_000L) {
+                container.dokaner.products(q = null, kind = "normal")
+            }) {
+                is CacheIO.LoadResult.Value -> products = r.data
+                is CacheIO.LoadResult.Error -> Unit
+            }
+        }
+        launch {
+            when (val r = CacheIO.load(cache(), container.api.json, "sale:top", ttlMs = 120_000L) {
+                container.dokaner.topSales("sale_product", 8)
+            }) {
+                is CacheIO.LoadResult.Value -> frequent = r.data
+                is CacheIO.LoadResult.Error -> Unit
+            }
         }
         val pending = rootVm.pendingEdit.value
         if (pending != null && pending.first == R.SALE) {

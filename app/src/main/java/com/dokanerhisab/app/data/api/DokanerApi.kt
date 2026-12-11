@@ -1,5 +1,7 @@
 package com.dokanerhisab.app.data.api
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -8,8 +10,10 @@ class DokanerApi(private val api: ApiClient) {
 
     private val json get() = api.json
 
-    private inline fun <reified T> decode(elem: kotlinx.serialization.json.JsonElement): T =
-        json.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), elem)
+    private suspend inline fun <reified T> decode(elem: kotlinx.serialization.json.JsonElement): T =
+        withContext(Dispatchers.Default) {
+            json.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), elem)
+        }
 
     // ---- auth ----
     suspend fun authStatus(): AuthStatusDto =

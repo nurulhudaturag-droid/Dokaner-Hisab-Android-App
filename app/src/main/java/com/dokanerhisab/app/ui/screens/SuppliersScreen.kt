@@ -2,10 +2,13 @@ package com.dokanerhisab.app.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -22,11 +25,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import com.dokanerhisab.app.data.CacheIO
+import com.dokanerhisab.app.data.DataCache
 import com.dokanerhisab.app.data.api.InvoiceDto
 import com.dokanerhisab.app.data.api.SupplierDto
 import com.dokanerhisab.app.domain.Dates
@@ -35,6 +41,7 @@ import com.dokanerhisab.app.ui.RootViewModel
 import com.dokanerhisab.app.ui.components.ErrorState
 import com.dokanerhisab.app.ui.components.LoadingButton
 import com.dokanerhisab.app.ui.components.ProductImageField
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -42,9 +49,9 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
     val scope = rememberCoroutineScope()
 
-    var q by remember { mutableStateOf("") }
-    var items by remember { mutableStateOf(emptyList<SupplierDto>()) }
-    var loading by remember { mutableStateOf(true) }
+    var q by rememberSaveable { mutableStateOf("") }
+    var items by remember { mutableStateOf(DataCache.get<List<SupplierDto>>("suppliers:") ?: emptyList()) }
+    var loading by remember { mutableStateOf(items.isEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
 
     var showForm by remember { mutableStateOf(false) }
@@ -63,12 +70,17 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
     var invImage by remember { mutableStateOf<String?>(null) }
     var invError by remember { mutableStateOf<String?>(null) }
 
-    fun load() {
-        loading = true; error = null
+    fun load(force: Boolean = false) {
+        if (items.isEmpty()) loading = true
+        error = null
+        val key = "suppliers:" + q.trim()
         scope.launch {
-            runCatching { container.dokaner.suppliers(q.ifBlank { null }) }
-                .onSuccess { items = it; loading = false }
-                .onFailure { error = it.message; loading = false }
+            when (val r = CacheIO.load(container.cache, container.api.json, key, force) {
+                container.dokaner.suppliers(q.ifBlank { null })
+            }) {
+                is CacheIO.LoadResult.Value -> { items = r.data; loading = false }
+                is CacheIO.LoadResult.Error -> { error = r.message; loading = false }
+            }
         }
     }
 
@@ -77,26 +89,39 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
         scope.launch { runCatching { container.dokaner.supplierInvoices(s.id) }.onSuccess { invoices = it } }
     }
 
-    LaunchedEffect(Unit) { load() }
+    LaunchedEffect(q) {
+        delay(250)
+        load()
+    }
 
     Surface(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("সরবরাহকারী", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                TextButton(onClick = { editing = null; fName = ""; fPhone = ""; formError = null; showForm = true }) { Text("+ নতুন") }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("সরবরাহকারী", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { editing = null; fName = ""; fPhone = ""; formError = null; showForm = true }) { Text("+ নতুন") }
+                }
             }
-            OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নাম বা মোবাইল") }, singleLine = true)
-            if (loading) CircularProgressIndicator()
-            else if (error != null) ErrorState(error ?: "ব্যর্থ", onRetry = { load() })
-            else items.forEach { s ->
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(s.name, style = MaterialTheme.typography.bodyLarge)
-                            Text("${s.purchase_count} ক্রয় • ${s.invoice_count} ইনভয়েস", style = MaterialTheme.typography.bodySmall)
+            item {
+                OutlinedTextField(value = q, onValueChange = { q = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নাম বা মোবাইল") }, singleLine = true)
+            }
+            if (loading) item { CircularProgressIndicator() }
+            else if (error != null && items.isEmpty()) item { ErrorState(error ?: "ব্যর্থ", onRetry = { load(force = true) }) }
+            else {
+                items(items, key = { it.id }) { s ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(s.name, style = MaterialTheme.typography.bodyLarge)
+                                Text("${s.purchase_count} ক্রয় • ${s.invoice_count} ইনভয়েস", style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = { loadInvoices(s) }) { Text("ইনভয়েস") }
+                            TextButton(onClick = { editing = s; fName = s.name; fPhone = s.phone ?: ""; formError = null; showForm = true }) { Text("এডিট") }
                         }
-                        TextButton(onClick = { loadInvoices(s) }) { Text("ইনভয়েস") }
-                        TextButton(onClick = { editing = s; fName = s.name; fPhone = s.phone ?: ""; formError = null; showForm = true }) { Text("এডিট") }
                     }
                 }
             }
@@ -122,7 +147,11 @@ fun SuppliersScreen(nav: NavHostController, rootVm: RootViewModel) {
                         runCatching {
                             if (editing == null) container.dokaner.createSupplier(fName, fPhone.ifBlank { null })
                             else container.dokaner.updateSupplier(editing!!.id, fName, fPhone.ifBlank { null })
-                        }.onSuccess { busy = false; showForm = false; load() }
+                        }.onSuccess {
+                            busy = false; showForm = false
+                            DataCache.invalidate("suppliers")
+                            load(force = true)
+                        }
                             .onFailure { busy = false; formError = (it as? com.dokanerhisab.app.data.api.ApiException)?.message ?: it.message }
                     }
                 })

@@ -1,5 +1,8 @@
 package com.dokanerhisab.app.ui
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -33,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -88,7 +92,11 @@ enum class Stage { CONNECT, AUTH, MAIN }
 class RootViewModel(private val container: AppContainer) : ViewModel() {
 
     val stage = MutableStateFlow(
-        if (container.prefs.baseUrlNow() == null) Stage.CONNECT else Stage.AUTH
+        when {
+            container.prefs.baseUrlNow() == null -> Stage.CONNECT
+            container.prefs.sessionNow() != null -> Stage.MAIN
+            else -> Stage.AUTH
+        }
     )
 
     /** (targetRoute, entryId) set by EntriesScreen when the user taps edit/copy. */
@@ -120,6 +128,16 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
     fun onConnected() { stage.value = Stage.AUTH }
     fun onLoggedIn() { stage.value = Stage.MAIN }
 
+    /** Revalidates an optimistic MAIN start without blocking the UI; offline stays MAIN. */
+    suspend fun validateSession() {
+        if (container.prefs.sessionNow() == null) {
+            stage.value = Stage.AUTH
+            return
+        }
+        runCatching { container.dokaner.authStatus() }
+            .onSuccess { if (!it.authenticated) forceLogout() }
+    }
+
     fun forceLogout() {
         container.prefs.clearAuth()
         stage.value = Stage.AUTH
@@ -138,8 +156,12 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
 @Composable
 fun DokanerRoot(rootVm: RootViewModel) {
     val stage by rootVm.stage.collectAsState()
-    LaunchedEffect(stage) {
-        if (stage == Stage.AUTH) rootVm.bootstrap()
+    LaunchedEffect(Unit) {
+        when (rootVm.stage.value) {
+            Stage.AUTH -> rootVm.bootstrap()
+            Stage.MAIN -> rootVm.validateSession()
+            Stage.CONNECT -> Unit
+        }
     }
     when (stage) {
         Stage.CONNECT -> ConnectScreen(onConnected = rootVm::onConnected)
@@ -166,13 +188,7 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
             if (showBar) {
                 MainBottomBar(
                     current = current,
-                    onNavigate = { route -> nav.navigate(route) { launchSingleTop = true } },
-                    onHome = {
-                        nav.navigate(R.DASHBOARD) {
-                            popUpTo(R.DASHBOARD) { inclusive = false }
-                            launchSingleTop = true
-                        }
-                    }
+                    onNavigate = { route -> nav.navigateTopLevel(route) }
                 )
             }
         }
@@ -180,7 +196,11 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
         NavHost(
             navController = nav,
             startDestination = R.DASHBOARD,
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding),
+            enterTransition = { fadeIn(tween(120)) },
+            exitTransition = { fadeOut(tween(120)) },
+            popEnterTransition = { fadeIn(tween(120)) },
+            popExitTransition = { fadeOut(tween(120)) }
         ) {
             composable(R.DASHBOARD) { DashboardScreen(nav, rootVm) }
             composable(R.NEW) { NewEntryScreen(nav) }
@@ -203,13 +223,21 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
     }
 }
 
+private fun NavHostController.navigateTopLevel(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
-private fun MainBottomBar(current: String?, onHome: () -> Unit, onNavigate: (String) -> Unit) {
+private fun MainBottomBar(current: String?, onNavigate: (String) -> Unit) {
     NavigationBar(
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 3.dp
     ) {
-        NavTab("হোম", Icons.Default.Home, current == R.DASHBOARD, onHome)
+        NavTab("হোম", Icons.Default.Home, current == R.DASHBOARD) { onNavigate(R.DASHBOARD) }
         NavTab("বিক্রি", Icons.Default.ShoppingCart, current == R.SALE) { onNavigate(R.SALE) }
         NavigationBarItem(
             selected = current == R.NEW,
