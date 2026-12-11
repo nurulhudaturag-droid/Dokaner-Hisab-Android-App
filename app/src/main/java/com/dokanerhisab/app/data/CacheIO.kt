@@ -11,7 +11,7 @@ object CacheIO {
         data class Error<T>(val message: String) : LoadResult<T>()
     }
 
-    suspend fun <reified T> load(
+    suspend inline fun <reified T> load(
         cache: CacheRepo,
         json: Json,
         key: String,

@@ -9,7 +9,7 @@ class DokanerApi(private val api: ApiClient) {
     private val json get() = api.json
 
     private inline fun <reified T> decode(elem: kotlinx.serialization.json.JsonElement): T =
-        json.decodeFromJsonElement(elem)
+        json.decodeFromJsonElement(kotlinx.serialization.serializer<T>(), elem)
 
     // ---- auth ----
     suspend fun authStatus(): AuthStatusDto =

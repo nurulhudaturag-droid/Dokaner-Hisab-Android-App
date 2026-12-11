@@ -39,7 +39,7 @@ class SyncManager(private val api: DokanerApi, private val queue: MutationQueue)
                 failed++
                 val clientError = e.status in 400..499 && e.status != 401 && e.status != 429
                 if (clientError) {
-                    queue.markFailed(item.id, e.message)
+                    queue.markFailed(item.id, e.message ?: "সিঙ্ক ব্যর্থ")
                 } else {
                     stopped = e.message
                     break

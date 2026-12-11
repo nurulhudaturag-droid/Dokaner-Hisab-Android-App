@@ -3,6 +3,7 @@ package com.dokanerhisab.app.ui
 import android.app.Application
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -133,13 +134,6 @@ class RootViewModel(private val container: AppContainer) : ViewModel() {
     fun requestEdit(route: String, entryId: Long) {
         pendingEdit.value = route to entryId
     }
-}
-
-@Composable
-fun <T : ViewModel> containerViewModel(make: (AppContainer) -> T): T {
-    val container = LocalApp.current
-    val factory = viewModelFactory { initializer { make(container) } }
-    return viewModel(factory = factory)
 }
 
 @Composable

@@ -9,8 +9,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.dokanerhisab.app.ui.DokanerRoot
 import com.dokanerhisab.app.ui.LocalApp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dokanerhisab.app.ui.RootViewModel
-import com.dokanerhisab.app.ui.containerViewModel
 import com.dokanerhisab.app.ui.theme.DokanerTheme
 
 class MainActivity : ComponentActivity() {
@@ -26,7 +28,10 @@ class MainActivity : ComponentActivity() {
                     else -> isSystemInDarkTheme()
                 }
                 DokanerTheme(darkTheme = dark) {
-                    val rootVm: RootViewModel = containerViewModel { RootViewModel(it) }
+                    val rootVm: RootViewModel = viewModel(factory = object : ViewModelProvider.Factory {
+                        @Suppress("UNCHECKED_CAST")
+                        override fun <VM : ViewModel> create(modelClass: Class<VM>): VM = RootViewModel(container) as VM
+                    })
                     DokanerRoot(rootVm)
                 }
             }

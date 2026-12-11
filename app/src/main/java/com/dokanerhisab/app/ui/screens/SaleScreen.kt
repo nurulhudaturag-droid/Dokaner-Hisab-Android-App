@@ -125,25 +125,6 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     }
     val total = (gross - (discount ?: 0)).coerceAtLeast(0)
 
-    fun doSave(force: Boolean) {
-        busy = true; error = null
-        scope.launch {
-            val payload = buildPayload(force)
-            when (val r = EntrySave.save(container.api, container.queue, payload, editId, force)) {
-                is EntrySave.Result.Ok -> {
-                    busy = false
-                    message = "সংরক্ষিত হয়েছে"
-                    if (editId != null) nav.popBackStack() else resetForm()
-                }
-                is EntrySave.Result.Queued -> { busy = false; message = "অফলাইনে সংরক্ষিত — সিঙ্কের অপেক্ষায়" }
-                is EntrySave.Result.Fail -> {
-                    busy = false
-                    if (r.code == "NEGATIVE_BALANCE") showForce = true else error = r.message
-                }
-            }
-        }
-    }
-
     fun buildPayload(force: Boolean): String {
         val pay = if (payment.cash == 0L && payment.digital == 0L && payment.due == 0L && total > 0)
             PaymentValue(cash = total) else payment
@@ -204,6 +185,25 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
         discount = null; payment = PaymentValue(); note = ""
         customerId = null; customerName = ""; customerPhone = ""
         editId = null
+    }
+
+    fun doSave(force: Boolean) {
+        busy = true; error = null
+        scope.launch {
+            val payload = buildPayload(force)
+            when (val r = EntrySave.save(container.api, container.queue, payload, editId, force)) {
+                is EntrySave.Result.Ok -> {
+                    busy = false
+                    message = "সংরক্ষিত হয়েছে"
+                    if (editId != null) nav.popBackStack() else resetForm()
+                }
+                is EntrySave.Result.Queued -> { busy = false; message = "অফলাইনে সংরক্ষিত — সিঙ্কের অপেক্ষায়" }
+                is EntrySave.Result.Fail -> {
+                    busy = false
+                    if (r.code == "NEGATIVE_BALANCE") showForce = true else error = r.message
+                }
+            }
+        }
     }
 
     Surface(modifier = Modifier.fillMaxSize()) {
