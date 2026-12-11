@@ -20,7 +20,7 @@ class MoneyTest {
     @Test
     fun parseTakaToPaisa_bengaliDigitsAndSeparators() {
         assertEquals(123456L, Money.parseTakaToPaisa("১,২৩৪.৫৬"))
-        assertEquals(123456L, Money.parseTakaToPaisa("1,23,456"))
+        assertEquals(12345600L, Money.parseTakaToPaisa("1,23,456"))
     }
 
     @Test
@@ -58,6 +58,6 @@ class MoneyTest {
     @Test
     fun banglaRoundTrip() {
         assertEquals("০১২৩৪৫৬৭৮৯", Bangla.toBn("0123456789"))
-        assertEquals("0123456789", Bangla.normalizeDigits("০১২৩৪৫৬৮৯"))
+        assertEquals("0123456789", Bangla.normalizeDigits("০১২৩৪৫৬৭৮৯"))
     }
 }
