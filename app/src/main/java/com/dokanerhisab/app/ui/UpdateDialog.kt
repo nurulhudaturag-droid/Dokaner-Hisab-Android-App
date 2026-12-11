@@ -29,6 +29,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun AutoUpdateLauncher() {
     val context = LocalContext.current
+    val prefs = LocalApp.current.prefs
     val scope = rememberCoroutineScope()
     var info by remember { mutableStateOf<UpdateInfo?>(null) }
     var show by remember { mutableStateOf(false) }
@@ -36,7 +37,6 @@ fun AutoUpdateLauncher() {
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
-        val prefs = LocalApp.current.prefs
         val now = System.currentTimeMillis()
         if (now - prefs.lastUpdateCheck() < UPDATE_CHECK_INTERVAL_MS) return@LaunchedEffect
         prefs.setLastUpdateCheck(now)

@@ -22,7 +22,7 @@ object CacheIO {
         key: String,
         force: Boolean = false,
         ttlMs: Long = 30_000L,
-        fetch: suspend () -> T
+        crossinline fetch: suspend () -> T
     ): LoadResult<T> {
         val serializer = kotlinx.serialization.serializer<T>()
 
