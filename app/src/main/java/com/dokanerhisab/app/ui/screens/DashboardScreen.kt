@@ -135,7 +135,7 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
                 d != null -> {
                     HeroCard(d, privacy, bnDigits)
                     QuickActions(nav)
-                    PeriodCards(d, bnDigits)
+                    PeriodCards(d, privacy, bnDigits)
                     DuesCard(d, nav, privacy, bnDigits)
                     if (d.charts.daily.isNotEmpty()) TrendCard(d)
                     StockCard(d, nav, privacy, bnDigits)
@@ -290,36 +290,51 @@ private fun QuickAction(
 }
 
 @Composable
-private fun PeriodCards(d: DashboardDto, bnDigits: Boolean) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PeriodCard("আজ", d.periods.today, bnDigits, Modifier.weight(1f))
-        PeriodCard("সপ্তাহ", d.periods.week, bnDigits, Modifier.weight(1f))
-        PeriodCard("মাস", d.periods.month, bnDigits, Modifier.weight(1f))
+private fun PeriodCards(d: DashboardDto, privacy: Boolean, bnDigits: Boolean) {
+    SectionCard("বিক্রি ও খরচ", icon = Icons.Default.Storefront, accent = Brand.Teal) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("", modifier = Modifier.weight(0.6f))
+            PeriodHeader("বিক্রি", Modifier.weight(1f))
+            PeriodHeader("খরচ", Modifier.weight(1f))
+            PeriodHeader("লাভ", Modifier.weight(1f))
+        }
+        HorizontalDivider()
+        PeriodRow("আজ", d.periods.today, privacy, bnDigits)
+        PeriodRow("সপ্তাহ", d.periods.week, privacy, bnDigits)
+        PeriodRow("মাস", d.periods.month, privacy, bnDigits)
     }
 }
 
 @Composable
-private fun PeriodCard(label: String, p: PeriodDto, bnDigits: Boolean, modifier: Modifier) {
-    Surface(
+private fun PeriodHeader(label: String, modifier: Modifier = Modifier) {
+    Text(
+        label,
         modifier = modifier,
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 1.dp
-    ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                Money.format(p.net_profit, bnDigits = bnDigits),
-                style = MaterialTheme.typography.titleSmall,
-                color = if (p.net_profit >= 0) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
-                maxLines = 1
-            )
-        }
+        textAlign = TextAlign.End,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+@Composable
+private fun PeriodRow(label: String, p: PeriodDto, privacy: Boolean, bnDigits: Boolean) {
+    val sales = p.product_sales + p.service_income + p.recharge_sales + p.commission_income
+    val valueStyle = MaterialTheme.typography.bodySmall.copy(textAlign = TextAlign.End)
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, modifier = Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
+        SecretAmount(
+            sales, privacy, bnDigits,
+            Modifier.weight(1f), valueStyle, MaterialTheme.colorScheme.primary
+        )
+        SecretAmount(
+            p.expenses, privacy, bnDigits,
+            Modifier.weight(1f), valueStyle, MaterialTheme.colorScheme.error
+        )
+        SecretAmount(
+            p.net_profit, privacy, bnDigits,
+            Modifier.weight(1f), valueStyle,
+            if (p.net_profit >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+        )
     }
 }
 
