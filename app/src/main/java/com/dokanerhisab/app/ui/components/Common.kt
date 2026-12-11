@@ -53,7 +53,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
+import com.dokanerhisab.app.R
 import com.dokanerhisab.app.domain.Bangla
 import com.dokanerhisab.app.domain.Money
 import com.dokanerhisab.app.domain.Wallet
@@ -255,19 +265,22 @@ fun SecretAmount(
     paisa: Long,
     privacy: Boolean,
     bnDigits: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: Color = Color.Unspecified
 ) {
     var revealed by remember { mutableStateOf(false) }
     LaunchedEffect(revealed) {
         if (revealed) { delay(10_000); revealed = false }
     }
     if (!privacy || revealed) {
-        Text(Money.format(paisa, bnDigits = bnDigits), modifier = modifier)
+        Text(Money.format(paisa, bnDigits = bnDigits), modifier = modifier, style = style, color = color)
     } else {
         Text(
             "৳ •••••",
             modifier = modifier.clickable { revealed = true },
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = style,
+            color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurfaceVariant else color.copy(alpha = 0.7f)
         )
     }
 }
@@ -366,18 +379,87 @@ fun ProductImageField(
 // ---------- misc ----------
 
 @Composable
-fun SectionCard(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Card(modifier = modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
+fun IconTile(
+    icon: ImageVector,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = 40.dp
+) {
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.34f))
+            .background(tint.copy(alpha = 0.14f)),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(size * 0.55f)
+        )
+    }
+}
+
+@Composable
+fun BrandLogo(size: Dp = 88.dp, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        shadowElevation = 8.dp
+    ) {
+        Image(
+            painter = painterResource(R.mipmap.ic_launcher_round),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
+}
+
+@Composable
+fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    accent: Color = MaterialTheme.colorScheme.primary,
+    content: @Composable () -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (icon != null) IconTile(icon = icon, tint = accent, size = 34.dp)
+                Text(title, style = MaterialTheme.typography.titleMedium)
+            }
             content()
         }
     }
 }
 
 @Composable
-fun EmptyState(message: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+fun EmptyState(message: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Column(
+        modifier = modifier.fillMaxWidth().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(40.dp)
+            )
+        }
         Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

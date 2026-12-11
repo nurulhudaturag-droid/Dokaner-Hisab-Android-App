@@ -5,8 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.dokanerhisab.app.ui.DokanerRoot
 import com.dokanerhisab.app.ui.LocalApp
 import androidx.lifecycle.ViewModel
@@ -26,6 +29,15 @@ class MainActivity : ComponentActivity() {
                     "dark" -> true
                     "light" -> false
                     else -> isSystemInDarkTheme()
+                }
+                val view = LocalView.current
+                SideEffect {
+                    val activity = view.context as? android.app.Activity
+                    if (activity != null) {
+                        val controller = WindowCompat.getInsetsController(activity.window, view)
+                        controller.isAppearanceLightStatusBars = !dark
+                        controller.isAppearanceLightNavigationBars = !dark
+                    }
                 }
                 DokanerTheme(darkTheme = dark) {
                     val rootVm: RootViewModel = viewModel(factory = object : ViewModelProvider.Factory {

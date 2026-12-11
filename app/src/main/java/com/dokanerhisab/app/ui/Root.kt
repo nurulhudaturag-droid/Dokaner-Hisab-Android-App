@@ -1,25 +1,37 @@
 package com.dokanerhisab.app.ui
 
-import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.PointOfSale
+import androidx.compose.material.icons.filled.Savings
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -28,8 +40,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.dokanerhisab.app.ui.components.IconTile
+import com.dokanerhisab.app.ui.theme.Brand
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,7 +183,7 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
     Scaffold(
         bottomBar = {
             if (showBar) {
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
                     NavigationBarItem(
                         selected = current == R.DASHBOARD,
                         onClick = { nav.navigate(R.DASHBOARD) { popUpTo(R.DASHBOARD) { inclusive = false }; launchSingleTop = true } },
@@ -177,12 +195,6 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
                         onClick = { nav.navigate(R.SALE) { launchSingleTop = true } },
                         icon = { Icon(Icons.Default.ShoppingCart, contentDescription = null) },
                         label = { Text("বিক্রি") }
-                    )
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = { sheetOpen = true },
-                        icon = { Icon(Icons.Default.Add, contentDescription = "নতুন এন্ট্রি") },
-                        label = { Text("নতুন") }
                     )
                     NavigationBarItem(
                         selected = current == R.DUES,
@@ -198,7 +210,18 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
                     )
                 }
             }
-        }
+        },
+        floatingActionButton = {
+            if (showBar) {
+                FloatingActionButton(
+                    onClick = { sheetOpen = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = androidx.compose.foundation.shape.CircleShape
+                ) { Icon(Icons.Default.Add, contentDescription = "নতুন এন্ট্রি") }
+            }
+        },
+        floatingActionButtonPosition = FabPosition.Center
     ) { padding ->
         NavHost(
             navController = nav,
@@ -235,38 +258,72 @@ fun MainScaffold(rootVm: RootViewModel, onLogout: () -> Unit, onChangeServer: ()
     }
 }
 
+private data class QuickActionData(
+    val label: String,
+    val icon: ImageVector,
+    val accent: Color,
+    val route: String
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QuickActionSheet(onDismiss: () -> Unit, onPick: (String) -> Unit) {
-    androidx.compose.material3.AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("নতুন এন্ট্রি") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val actions = listOf(
-                    "বিক্রি" to R.SALE,
-                    "ক্রয় / স্টক" to R.PURCHASE,
-                    "খরচ" to R.EXPENSES,
-                    "বাকি আদায়" to R.DUES,
-                    "গ্রাহক" to R.CUSTOMERS,
-                    "ট্রান্সফার / ক্যাশ" to R.ACCOUNTS,
-                    "বিনিয়োগ" to R.INVESTMENT,
-                    "পণ্য তালিকা" to R.PRODUCTS
-                )
-                actions.forEach { (label, route) ->
-                    TextButton(
-                        onClick = { onPick(route) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(modifier = Modifier.fillMaxWidth()) {
-                            Text(label, modifier = Modifier.weight(1f))
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        val actions = listOf(
+            QuickActionData("বিক্রি", Icons.Default.PointOfSale, Brand.Teal, R.SALE),
+            QuickActionData("ক্রয় / স্টক", Icons.Default.Inventory2, Color(0xFF2563EB), R.PURCHASE),
+            QuickActionData("খরচ", Icons.Default.Payments, Color(0xFFDC2626), R.EXPENSES),
+            QuickActionData("বাকি আদায়", Icons.Default.CreditCard, Brand.Amber, R.DUES),
+            QuickActionData("ট্রান্সফার", Icons.Default.SwapHoriz, Color(0xFF7C3AED), R.ACCOUNTS),
+            QuickActionData("বিনিয়োগ", Icons.Default.Savings, Color(0xFF0891B2), R.INVESTMENT),
+            QuickActionData("গ্রাহক", Icons.Default.Group, Color(0xFFDB2777), R.CUSTOMERS),
+            QuickActionData("পণ্য তালিকা", Icons.Default.ShoppingCart, Color(0xFF65A30D), R.PRODUCTS)
+        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("নতুন এন্ট্রি", style = MaterialTheme.typography.titleLarge)
+            Text(
+                "কী যোগ করতে চান?",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            actions.chunked(2).forEach { row ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    row.forEach { a ->
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(MaterialTheme.shapes.large)
+                                .clickable { onPick(a.route) },
+                            shape = MaterialTheme.shapes.large,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                IconTile(icon = a.icon, tint = a.accent, size = 38.dp)
+                                Spacer(Modifier.size(10.dp))
+                                Text(
+                                    a.label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("বন্ধ") } }
-    )
+        }
+    }
 }

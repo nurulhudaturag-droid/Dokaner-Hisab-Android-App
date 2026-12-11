@@ -23,7 +23,7 @@ class Prefs private constructor(private val sp: SharedPreferences) {
     private val _username = MutableStateFlow(sp.getString(KEY_USER, null))
     val username: StateFlow<String?> = _username
 
-    private val _theme = MutableStateFlow(sp.getString(KEY_THEME, "system") ?: "system")
+    private val _theme = MutableStateFlow(sp.getString(KEY_THEME, "light") ?: "light")
     val theme: StateFlow<String> = _theme
 
     private val _bnDigits = MutableStateFlow(sp.getBoolean(KEY_BN, false))
