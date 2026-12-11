@@ -11,6 +11,19 @@ customers, suppliers, investments, cash/transfer/loans/withdrawals, and entry hi
 - **Bangla-first UI**, integer-paisa money, Asia/Dhaka dates.
 - **Self-update** from this repo's GitHub Releases (no Play Store).
 
+## 📥 Download & Install (latest build)
+
+**[⬇️ Download DokanerHisab.apk](https://github.com/nurulhudaturag-droid/Dokaner-Hisab-Android-App/releases/latest/download/DokanerHisab.apk)** — this link always points to the newest release.
+
+Past builds & release notes: **[Releases](https://github.com/nurulhudaturag-droid/Dokaner-Hisab-Android-App/releases/latest)**
+
+**On your phone:**
+1. Open the APK link above in Chrome — the APK (~13 MB) downloads.
+2. Tap the downloaded file; if prompted, allow **Install unknown apps** for Chrome/Files.
+3. Install → open **দোকানের হিসাব** → paste your server link → log in.
+
+The app checks this repo on launch and pops an **in-app update** dialog whenever a newer version is published.
+
 ## Build
 
 Requires JDK 17+ and Android SDK 36.
