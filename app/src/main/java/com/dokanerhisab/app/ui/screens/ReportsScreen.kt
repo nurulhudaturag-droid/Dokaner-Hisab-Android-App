@@ -1,5 +1,6 @@
 package com.dokanerhisab.app.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -33,6 +34,7 @@ import com.dokanerhisab.app.data.api.SummaryRespDto
 import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.LedgerAccount
 import com.dokanerhisab.app.domain.Money
+import com.dokanerhisab.app.domain.Wallet
 import com.dokanerhisab.app.ui.LocalApp
 import com.dokanerhisab.app.ui.RootViewModel
 import com.dokanerhisab.app.ui.components.AppTopBar
@@ -50,6 +52,7 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
     var to by remember { mutableStateOf(Dates.today()) }
     var group by remember { mutableStateOf("day") }
     var statementAccount by remember { mutableStateOf("cash") }
+    var statementWallet by remember { mutableStateOf<String?>(null) }
     var cashDate by remember { mutableStateOf(Dates.today()) }
 
     var busy by remember { mutableStateOf(false) }
@@ -73,7 +76,7 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
                 "expenses" -> runCatching { container.dokaner.reportsExpenses(from, to) }
                     .onSuccess { expenses = it; summary = null; products = null; statement = null; position = null; busy = false }
                     .onFailure { error = it.message; busy = false }
-                "statement" -> runCatching { container.dokaner.accountStatement(statementAccount, from, to, null) }
+                "statement" -> runCatching { container.dokaner.accountStatement(statementAccount, from, to, statementWallet) }
                     .onSuccess { statement = it; summary = null; products = null; expenses = null; position = null; busy = false }
                     .onFailure { error = it.message; busy = false }
                 else -> runCatching { container.dokaner.position(cashDate) }
@@ -86,7 +89,7 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
     Surface(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AppTopBar(title = "রিপোর্ট", onBack = { nav.popBackStack() })
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("summary" to "সারসংক্ষেপ", "products" to "পণ্য লাভ", "expenses" to "খরচ", "statement" to "বিবরণী", "cash" to "ক্যাশ").forEach { (k, l) ->
                     FilterChip(selected = tab == k, onClick = { tab = k }, label = { Text(l) })
                 }
@@ -110,9 +113,30 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
                     }
                 }
                 if (tab == "statement") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("cash", "digital", "bank", "home").forEach { k ->
-                            FilterChip(selected = statementAccount == k, onClick = { statementAccount = k }, label = { Text(LedgerAccount.fromKey(k)?.labelBn ?: k) })
+                            FilterChip(
+                                selected = statementAccount == k,
+                                onClick = { statementAccount = k; if (k != "digital") statementWallet = null },
+                                label = { Text(LedgerAccount.fromKey(k)?.labelBn ?: k) }
+                            )
+                        }
+                    }
+                    if (statementAccount == "digital") {
+                        Text("ওয়ালেট", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf<Pair<String?, String>>(
+                                null to "সব",
+                                "telecom" to "সব টেলিকম",
+                                "telecom_main" to "টেলিকম মেইন",
+                                "telecom_drive" to "টেলিকম ড্রাইভ",
+                                "telecom_legacy" to "টেলিকম (পুরোনো)",
+                                "bkash" to "বিকাশ",
+                                "teletalk" to "টেলিটক সিম",
+                                "unassigned" to "আনঅ্যাসাইনড"
+                            ).forEach { (k, l) ->
+                                FilterChip(selected = statementWallet == k, onClick = { statementWallet = k }, label = { Text(l) })
+                            }
                         }
                     }
                 }
@@ -159,7 +183,8 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
                         st.statement.forEach { l ->
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text(Dates.formatShort(l.entry_date), modifier = Modifier.padding(end = 6.dp))
-                                Text((l.title ?: l.party_name ?: "") + (l.customer_name?.let { " • $it" } ?: ""), modifier = Modifier.weight(1f))
+                                val walletLabel = if (statementAccount == "digital" && l.wallet != null) " • " + Wallet.label(l.wallet) else ""
+                                Text((l.title ?: l.party_name ?: "") + (l.customer_name?.let { " • $it" } ?: "") + walletLabel, modifier = Modifier.weight(1f))
                                 Text(Money.format(l.amount, bnDigits = bnDigits), color = if (l.amount >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                             }
                             HorizontalDivider()
@@ -173,10 +198,12 @@ fun ReportsScreen(nav: NavHostController, rootVm: RootViewModel) {
                         Row(modifier = Modifier.fillMaxWidth()) { Text("ক্যাশ", modifier = Modifier.weight(1f)); Text(Money.format(p.cash, bnDigits = bnDigits)) }
                         Row(modifier = Modifier.fillMaxWidth()) { Text("ব্যাংক", modifier = Modifier.weight(1f)); Text(Money.format(p.bank, bnDigits = bnDigits)) }
                         Row(modifier = Modifier.fillMaxWidth()) { Text("বাসা/সিন্দুক", modifier = Modifier.weight(1f)); Text(Money.format(p.home, bnDigits = bnDigits)) }
-                        Row(modifier = Modifier.fillMaxWidth()) { Text("টেলিকম", modifier = Modifier.weight(1f)); Text(Money.format(p.telecom, bnDigits = bnDigits)) }
+                        Row(modifier = Modifier.fillMaxWidth()) { Text("টেলিকম মেইন", modifier = Modifier.weight(1f)); Text(Money.format(p.telecom_main, bnDigits = bnDigits)) }
+                        Row(modifier = Modifier.fillMaxWidth()) { Text("টেলিকম ড্রাইভ", modifier = Modifier.weight(1f)); Text(Money.format(p.telecom_drive, bnDigits = bnDigits)) }
+                        if (p.telecom_legacy != 0L) Row(modifier = Modifier.fillMaxWidth()) { Text("পুরোনো টেলিকম", modifier = Modifier.weight(1f)); Text(Money.format(p.telecom_legacy, bnDigits = bnDigits)) }
                         Row(modifier = Modifier.fillMaxWidth()) { Text("বিকাশ", modifier = Modifier.weight(1f)); Text(Money.format(p.bkash, bnDigits = bnDigits)) }
-                        Row(modifier = Modifier.fillMaxWidth()) { Text("টেলিটক", modifier = Modifier.weight(1f)); Text(Money.format(p.teletalk, bnDigits = bnDigits)) }
-                        Row(modifier = Modifier.fillMaxWidth()) { Text("আনঅ্যাসাইনড", modifier = Modifier.weight(1f)); Text(Money.format(p.unassigned, bnDigits = bnDigits)) }
+                        Row(modifier = Modifier.fillMaxWidth()) { Text("টেলিটক সিম", modifier = Modifier.weight(1f)); Text(Money.format(p.teletalk, bnDigits = bnDigits)) }
+                        if (p.unassigned != 0L) Row(modifier = Modifier.fillMaxWidth()) { Text("আনঅ্যাসাইনড", modifier = Modifier.weight(1f)); Text(Money.format(p.unassigned, bnDigits = bnDigits)) }
                         HorizontalDivider()
                         Row(modifier = Modifier.fillMaxWidth()) { Text("মোট", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f)); Text(Money.format(p.total, bnDigits = bnDigits), style = MaterialTheme.typography.titleMedium) }
                     }

@@ -212,6 +212,7 @@ class DokanerApi(private val api: ApiClient) {
     // ---- accounts / dues / dashboard ----
     suspend fun accounts(): AccountsDto = decode(api.get("/accounts"))
     suspend fun dues(): DuesDto = decode(api.get("/dues"))
+    suspend fun loanParties(): LoanPartiesDto = decode(api.get("/loans/parties"))
     suspend fun dashboard(): DashboardDto = decode(api.get("/dashboard"))
 
     suspend fun backup(): Pair<ByteArray, String> = api.download("/backup")

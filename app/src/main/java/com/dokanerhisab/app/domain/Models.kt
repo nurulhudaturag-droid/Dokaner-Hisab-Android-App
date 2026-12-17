@@ -14,7 +14,7 @@ enum class LedgerAccount(val key: String, val labelBn: String) {
     Drawings("drawings", "উত্তোলন"),
     IncomeProduct("income_product", "পণ্য বিক্রি"),
     IncomeService("income_service", "সার্ভিস বিক্রি"),
-    IncomeCommission("income_commission", "রিচার্জ কমিশন"),
+    IncomeCommission("income_commission", "কমিশন আয়"),
     CommissionPending("commission_pending", "জমে থাকা কমিশন"),
     LoanReceivable("loan_receivable", "ধার পাওনা"),
     Cogs("cogs", "বিক্রিত পণ্যের খরচ"),
@@ -37,16 +37,21 @@ enum class MoneyAccount(val key: String, val labelBn: String) {
     }
 }
 
-/** Digital wallets (subdivision of the digital account). */
+/** Digital wallets (subdivision of the digital account). Legacy `telecom` stays read-only. */
 enum class Wallet(val key: String, val labelBn: String) {
-    Telecom("telecom", "টেলিকম"),
+    TelecomMain("telecom_main", "টেলিকম মেইন"),
+    TelecomDrive("telecom_drive", "টেলিকম ড্রাইভ"),
     Bkash("bkash", "বিকাশ"),
     Teletalk("teletalk", "টেলিটক সিম"),
+    TelecomLegacy("telecom", "টেলিকম (পুরোনো)"),
     Unassigned("unassigned", "আনঅ্যাসাইনড");
 
     companion object {
         fun fromKey(key: String?): Wallet? = entries.firstOrNull { it.key == key }
-        val selectable = listOf(Telecom, Bkash, Teletalk)
+        val selectable = listOf(TelecomMain, TelecomDrive, Bkash, Teletalk)
+        fun choices(current: String?): List<Wallet> =
+            if (current == TelecomLegacy.key) selectable + TelecomLegacy else selectable
+        fun label(key: String?): String = fromKey(key)?.labelBn ?: key ?: "আনঅ্যাসাইনড"
     }
 }
 
@@ -62,7 +67,7 @@ enum class Operator(val key: String, val labelBn: String) {
     }
 }
 
-/** The 15 entry types (discriminated union on the API). */
+/** The 16 entry types (discriminated union on the API). */
 enum class EntryType(val key: String, val labelBn: String, val numberPrefix: String) {
     SaleProduct("sale_product", "পণ্য বিক্রি", "SL"),
     SaleService("sale_service", "সার্ভিস", "SV"),
@@ -78,7 +83,8 @@ enum class EntryType(val key: String, val labelBn: String, val numberPrefix: Str
     LoanRecovery("loan_recovery", "ধার ফেরত", "LRec"),
     Transfer("transfer", "ট্রান্সফার", "TR"),
     Withdrawal("withdrawal", "উত্তোলন", "WD"),
-    CashAdjustment("cash_adjustment", "ক্যাশ সমন্বয়", "CA");
+    CashAdjustment("cash_adjustment", "ক্যাশ সমন্বয়", "CA"),
+    TelecomLoad("telecom_load", "টেলিকম লোড", "TL");
 
     companion object {
         fun fromKey(key: String?): EntryType? = entries.firstOrNull { it.key == key }

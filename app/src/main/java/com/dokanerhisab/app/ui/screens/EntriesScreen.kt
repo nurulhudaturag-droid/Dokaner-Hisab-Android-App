@@ -43,6 +43,7 @@ import com.dokanerhisab.app.domain.Dates
 import com.dokanerhisab.app.domain.EntryType
 import com.dokanerhisab.app.domain.LedgerAccount
 import com.dokanerhisab.app.domain.Money
+import com.dokanerhisab.app.domain.Wallet
 import com.dokanerhisab.app.domain.entryNumber
 import com.dokanerhisab.app.ui.LocalApp
 import com.dokanerhisab.app.ui.R
@@ -230,12 +231,30 @@ fun EntriesScreen(nav: NavHostController, rootVm: RootViewModel) {
                             }
                         }
                     }
+                    if (det.type == "telecom_load" && metaObj != null) {
+                        val loadMeta = metaObj
+                        fun metaNum(k: String): Long = (loadMeta[k] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                        Text("লোডের হিসাব", style = MaterialTheme.typography.labelMedium)
+                        listOf(
+                            "পরিশোধ" to metaNum("paid"),
+                            "চার্জ" to metaNum("charge"),
+                            "কমিশন" to metaNum("commission"),
+                            "ওয়ালেটে জমা" to metaNum("credited")
+                        ).forEach { (label, v) ->
+                            if (v > 0) Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(label, modifier = Modifier.weight(1f))
+                                Text(Money.format(v, bnDigits = bnDigits))
+                            }
+                        }
+                    }
                     var showLedger by remember { mutableStateOf(false) }
                     TextButton(onClick = { showLedger = !showLedger }) { Text(if (showLedger) "লেজার লুকান" else "লেজার দেখুন") }
                     if (showLedger) {
                         det.ledger.forEach { ll ->
                             Row(modifier = Modifier.fillMaxWidth()) {
-                                Text(LedgerAccount.fromKey(ll.account)?.labelBn ?: ll.account, modifier = Modifier.weight(1f))
+                                val accountLabel = LedgerAccount.fromKey(ll.account)?.labelBn ?: ll.account
+                                val walletLabel = if (ll.account == "digital" && ll.wallet != null) " • " + Wallet.label(ll.wallet) else ""
+                                Text(accountLabel + walletLabel, modifier = Modifier.weight(1f))
                                 Text(Money.format(ll.amount, bnDigits = bnDigits), color = if (ll.amount >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                             }
                         }

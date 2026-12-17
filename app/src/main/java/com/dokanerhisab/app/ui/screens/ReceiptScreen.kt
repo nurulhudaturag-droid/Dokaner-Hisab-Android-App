@@ -80,6 +80,25 @@ fun ReceiptScreen(nav: NavHostController) {
                 val s = settings
                 val symbol = s?.currency_symbol ?: "৳"
                 val t = EntryType.fromKey(e.type)
+                val metaObj = e.meta?.let { runCatching { container.api.json.parseToJsonElement(it) as JsonObject }.getOrNull() }
+                fun metaNum(k: String): Long = (metaObj?.get(k) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                val isTelecomLoad = e.type == "telecom_load"
+                val loadPaid = if (isTelecomLoad) {
+                    val fromMeta = metaNum("paid")
+                    if (fromMeta > 0) fromMeta else e.ledger.filter { it.account in listOf("cash", "digital", "bank", "home") && it.amount < 0 }.sumOf { -it.amount }
+                } else 0L
+                val loadCharge = if (isTelecomLoad) {
+                    val fromMeta = metaNum("charge")
+                    if (fromMeta > 0) fromMeta else e.ledger.filter { it.account == "expense" && it.category == "টেলিকম লোড চার্জ" }.sumOf { it.amount }
+                } else 0L
+                val loadCommission = if (isTelecomLoad) {
+                    val fromMeta = metaNum("commission")
+                    if (fromMeta > 0) fromMeta else -e.ledger.filter { it.account == "income_commission" }.sumOf { it.amount }
+                } else 0L
+                val loadCredited = if (isTelecomLoad) {
+                    val fromMeta = metaNum("credited")
+                    if (fromMeta > 0) fromMeta else e.ledger.filter { it.account == "digital" && it.amount > 0 }.sumOf { it.amount }
+                } else 0L
 
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(s?.shop_name ?: "দোকানের হিসাব", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
@@ -98,28 +117,51 @@ fun ReceiptScreen(nav: NavHostController) {
                             Text(Money.format(l.unit_price * l.qty, symbol = symbol, bnDigits = bnDigits))
                         }
                     }
-                    if (e.lines.isEmpty() && e.total > 0) {
+                    if (e.lines.isEmpty() && e.total > 0 && !isTelecomLoad) {
                         Row(modifier = Modifier.fillMaxWidth()) {
                             Text(e.title ?: (t?.labelBn ?: e.type), modifier = Modifier.weight(1f))
                             Text(Money.format(e.total, symbol = symbol, bnDigits = bnDigits))
                         }
                     }
                     HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-                    if (e.discount > 0) Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("ডিসকাউন্ট", modifier = Modifier.weight(1f))
-                        Text("-" + Money.format(e.discount, symbol = symbol, bnDigits = bnDigits))
-                    }
-                    Row(modifier = Modifier.fillMaxWidth()) {
-                        Text("সর্বমোট", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        SecretAmount(e.total, privacy, bnDigits)
-                    }
-                    val pay = e.meta?.let { runCatching { container.api.json.parseToJsonElement(it) as JsonObject }.getOrNull() }?.get("payment") as? JsonObject
-                    pay?.let { p ->
-                        listOf("cash" to "ক্যাশ", "digital" to "ডিজিটাল", "due" to "বাকি", "capital" to "মালিকের পকেট").forEach { (k, label) ->
-                            (p[k] as? JsonPrimitive)?.content?.toLongOrNull()?.let { v ->
-                                if (v > 0) Row(modifier = Modifier.fillMaxWidth()) {
-                                    Text(label, modifier = Modifier.weight(1f))
-                                    Text(Money.format(v, symbol = symbol, bnDigits = bnDigits))
+                    if (isTelecomLoad) {
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("লোড", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            Text(Money.format(e.total, symbol = symbol, bnDigits = bnDigits), style = MaterialTheme.typography.titleMedium)
+                        }
+                        if (loadPaid != e.total) Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("পরিশোধ", modifier = Modifier.weight(1f))
+                            Text(Money.format(loadPaid, symbol = symbol, bnDigits = bnDigits))
+                        }
+                        if (loadCharge > 0) Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("চার্জ", modifier = Modifier.weight(1f))
+                            Text(Money.format(loadCharge, symbol = symbol, bnDigits = bnDigits))
+                        }
+                        if (loadCommission > 0) Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("কমিশন", modifier = Modifier.weight(1f))
+                            Text(Money.format(loadCommission, symbol = symbol, bnDigits = bnDigits))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("ওয়ালেটে জমা", modifier = Modifier.weight(1f))
+                            Text(Money.format(loadCredited, symbol = symbol, bnDigits = bnDigits))
+                        }
+                    } else {
+                        if (e.discount > 0) Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("ডিসকাউন্ট", modifier = Modifier.weight(1f))
+                            Text("-" + Money.format(e.discount, symbol = symbol, bnDigits = bnDigits))
+                        }
+                        Row(modifier = Modifier.fillMaxWidth()) {
+                            Text("সর্বমোট", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                            SecretAmount(e.total, privacy, bnDigits)
+                        }
+                        val pay = metaObj?.get("payment") as? JsonObject
+                        pay?.let { p ->
+                            listOf("cash" to "ক্যাশ", "digital" to "ডিজিটাল", "due" to "বাকি", "capital" to "মালিকের পকেট").forEach { (k, label) ->
+                                (p[k] as? JsonPrimitive)?.content?.toLongOrNull()?.let { v ->
+                                    if (v > 0) Row(modifier = Modifier.fillMaxWidth()) {
+                                        Text(label, modifier = Modifier.weight(1f))
+                                        Text(Money.format(v, symbol = symbol, bnDigits = bnDigits))
+                                    }
                                 }
                             }
                         }
@@ -140,9 +182,17 @@ fun ReceiptScreen(nav: NavHostController) {
                         sb.append((l.product_name ?: l.description ?: "-")).append(" ×").append(l.qty).append(" = ")
                         sb.append(Money.formatPlain(l.unit_price * l.qty)).append('\n')
                     }
-                    if (e.lines.isEmpty() && e.total > 0) sb.append(e.title ?: e.type).append(" = ").append(Money.formatPlain(e.total)).append('\n')
-                    if (e.discount > 0) sb.append("ডিসকাউন্ট = ").append(Money.formatPlain(e.discount)).append('\n')
-                    sb.append("সর্বমোট = ").append(Money.formatPlain(e.total)).append('\n')
+                    if (isTelecomLoad) {
+                        sb.append("লোড = ").append(Money.formatPlain(e.total)).append('\n')
+                        if (loadPaid != e.total) sb.append("পরিশোধ = ").append(Money.formatPlain(loadPaid)).append('\n')
+                        if (loadCharge > 0) sb.append("চার্জ = ").append(Money.formatPlain(loadCharge)).append('\n')
+                        if (loadCommission > 0) sb.append("কমিশন = ").append(Money.formatPlain(loadCommission)).append('\n')
+                        sb.append("ওয়ালেটে জমা = ").append(Money.formatPlain(loadCredited)).append('\n')
+                    } else {
+                        if (e.lines.isEmpty() && e.total > 0) sb.append(e.title ?: e.type).append(" = ").append(Money.formatPlain(e.total)).append('\n')
+                        if (e.discount > 0) sb.append("ডিসকাউন্ট = ").append(Money.formatPlain(e.discount)).append('\n')
+                        sb.append("সর্বমোট = ").append(Money.formatPlain(e.total)).append('\n')
+                    }
                     sb.append(settings?.receipt_footer ?: "ধন্যবাদ")
                     val send = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"

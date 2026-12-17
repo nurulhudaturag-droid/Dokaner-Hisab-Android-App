@@ -176,6 +176,10 @@ import kotlinx.serialization.Serializable
     val customers: List<CustomerDto> = emptyList(),
     val total: Long = 0
 )
+@Serializable data class LoanPartiesDto(
+    val receivable: List<String> = emptyList(),
+    val payable: List<String> = emptyList()
+)
 
 // ---- dashboard ----
 @Serializable data class BalancesDto(
@@ -213,6 +217,19 @@ import kotlinx.serialization.Serializable
 @Serializable data class TopDebtorDto(val id: Long, val name: String, val phone: String? = null, val due: Long = 0)
 @Serializable data class DuesTotDto(val total: Long = 0, val top: List<TopDebtorDto> = emptyList())
 @Serializable data class PayablesDto(val total: Long = 0)
+@Serializable data class DashboardLoanPartyDto(
+    val name: String = "",
+    val amount: Long = 0,
+    val last_date: String = ""
+)
+@Serializable data class DashboardLoansDto(
+    val receivable_total: Long = 0,
+    val payable_total: Long = 0,
+    val receivable_count: Int = 0,
+    val payable_count: Int = 0,
+    val top_receivables: List<DashboardLoanPartyDto> = emptyList(),
+    val top_payables: List<DashboardLoanPartyDto> = emptyList()
+)
 @Serializable data class InvestmentDto(
     val total: Long = 0,
     val net_profit: Long = 0,
@@ -277,8 +294,9 @@ import kotlinx.serialization.Serializable
 )
 @Serializable data class PositionDto(
     val date: String = "", val cash: Long = 0, val bank: Long = 0, val home: Long = 0,
-    val telecom: Long = 0, val bkash: Long = 0, val teletalk: Long = 0, val unassigned: Long = 0,
-    val total: Long = 0
+    val telecom: Long = 0, val telecom_main: Long = 0, val telecom_drive: Long = 0,
+    val telecom_legacy: Long = 0, val bkash: Long = 0, val teletalk: Long = 0,
+    val unassigned: Long = 0, val total: Long = 0
 )
 @Serializable data class SnapshotDto(
     val id: Long, val snapshot_date: String, val account: String,
@@ -293,6 +311,8 @@ import kotlinx.serialization.Serializable
     val periods: PeriodsDto = PeriodsDto(),
     val dues: DuesTotDto = DuesTotDto(),
     val payables: PayablesDto = PayablesDto(),
+    val legacy_commission: Long = 0,
+    val loans: DashboardLoansDto = DashboardLoansDto(),
     val investment: InvestmentDto = InvestmentDto(),
     val stock: StockDto = StockDto(),
     val charts: ChartsDto = ChartsDto()

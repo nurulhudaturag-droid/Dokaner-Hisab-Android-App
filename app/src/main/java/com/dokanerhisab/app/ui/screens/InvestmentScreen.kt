@@ -40,6 +40,8 @@ import com.dokanerhisab.app.ui.components.PaymentSplit
 import com.dokanerhisab.app.ui.components.PaymentValue
 import com.dokanerhisab.app.ui.components.SplitMode
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -51,7 +53,7 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
 
     var kind by remember { mutableStateOf("investment") } // investment | equipment
     var account by remember { mutableStateOf("cash") }
-    var wallet by remember { mutableStateOf<String?>(null) }
+    var wallet by remember { mutableStateOf<String?>("bkash") }
     var date by remember { mutableStateOf(Dates.today()) }
     var amount by remember { mutableStateOf<Long?>(null) }
     var title by remember { mutableStateOf("") }
@@ -66,11 +68,27 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
         val pending = rootVm.pendingEdit.value
         if (pending != null && pending.first == R.INVESTMENT) {
             rootVm.pendingEdit.value = null
-            editId = pending.second
             scope.launch {
                 runCatching { container.dokaner.entryDetail(pending.second) }.onSuccess { e ->
+                    val meta = e.meta?.let { runCatching { container.api.json.parseToJsonElement(it) as JsonObject }.getOrNull() }
+                    fun metaStr(k: String): String? = (meta?.get(k) as? JsonPrimitive)?.content?.takeIf { it != "null" && it.isNotBlank() }
+                    val targetKind = if (e.type == "equipment") "equipment" else "investment"
                     date = e.entry_date; title = e.title ?: ""; amount = e.total
-                    kind = if (e.type == "equipment") "equipment" else "investment"
+                    kind = targetKind
+                    if (targetKind == "investment") {
+                        account = metaStr("account") ?: "cash"
+                        wallet = metaStr("wallet") ?: "bkash"
+                    } else {
+                        val p = meta?.get("payment") as? JsonObject
+                        fun pay(k: String): Long = (p?.get(k) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                        payment = if (p == null) PaymentValue(cash = e.total) else PaymentValue(
+                            cash = pay("cash"),
+                            digital = pay("digital"),
+                            capital = pay("capital"),
+                            wallet = (p["wallet"] as? JsonPrimitive)?.content?.takeIf { it != "null" && it.isNotBlank() } ?: "bkash"
+                        )
+                    }
+                    editId = pending.second
                 }
             }
         }
@@ -126,20 +144,23 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
                     }
                 }
                 if (account == "digital") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Wallet.selectable.forEach { w ->
-                            FilterChip(selected = wallet == w.key, onClick = { wallet = w.key }, label = { Text(w.labelBn) })
+                    Wallet.choices(wallet).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { w ->
+                                FilterChip(selected = wallet == w.key, onClick = { wallet = w.key }, label = { Text(w.labelBn) })
+                            }
                         }
                     }
                 }
             }
-            MoneyInput(amount, { amount = it }, Modifier.fillMaxWidth(), "পরিমাণ")
+            MoneyInput(amount, { amount = it }, Modifier.fillMaxWidth(), "পরিমাণ", resetKey = editId)
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("বিবরণ (ঐচ্ছিক)") }, singleLine = true)
-            if (kind == "equipment") PaymentSplit(amount ?: 0, payment, SplitMode.Expense, { payment = it }, bnDigits)
+            if (kind == "equipment") PaymentSplit(amount ?: 0, payment, SplitMode.Expense, { payment = it }, bnDigits, resetKey = editId)
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             LoadingButton(text = "সংরক্ষণ", loading = busy, onClick = {
                 if ((amount ?: 0) <= 0) { error = "পরিমাণ দিন"; return@LoadingButton }
+                if (kind == "investment" && account == "digital" && wallet == null) { error = "ওয়ালেট নির্বাচন করুন"; return@LoadingButton }
                 doSave(false)
             })
             Text("শুরুর ব্যালেন্স বিনিয়োগ হিসেবে দিন।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

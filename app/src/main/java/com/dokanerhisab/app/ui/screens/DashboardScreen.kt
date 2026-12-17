@@ -136,9 +136,11 @@ fun DashboardScreen(nav: NavHostController, rootVm: RootViewModel) {
 
                 d != null -> {
                     HeroCard(d, privacy, bnDigits)
+                    if (d.legacy_commission > 0) LegacyCommissionCard(d.legacy_commission, nav, privacy, bnDigits)
                     QuickActions(nav)
                     PeriodCards(d, privacy, bnDigits)
                     DuesCard(d, nav, privacy, bnDigits)
+                    LoansCard(d, privacy, bnDigits)
                     if (d.charts.daily.isNotEmpty()) TrendCard(d)
                     StockCard(d, nav, privacy, bnDigits)
                     OutlinedButton(
@@ -210,6 +212,103 @@ private fun HeroCard(d: DashboardDto, privacy: Boolean, bnDigits: Boolean) {
                     )
                 }
             }
+            val wallets = d.digital_wallets
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HeroWalletLine("মেইন", wallets["telecom_main"] ?: 0, privacy, bnDigits, Modifier.weight(1f))
+                    HeroWalletLine("ড্রাইভ", wallets["telecom_drive"] ?: 0, privacy, bnDigits, Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    HeroWalletLine("বিকাশ", wallets["bkash"] ?: 0, privacy, bnDigits, Modifier.weight(1f))
+                    HeroWalletLine("টেলিটক", wallets["teletalk"] ?: 0, privacy, bnDigits, Modifier.weight(1f))
+                }
+                val legacy = wallets["telecom_legacy"] ?: 0L
+                val unassigned = wallets["unassigned"] ?: 0L
+                if (legacy != 0L || unassigned != 0L) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (legacy != 0L) HeroWalletLine("পুরোনো টেলিকম", legacy, privacy, bnDigits, Modifier.weight(1f))
+                        else Spacer(Modifier.weight(1f))
+                        if (unassigned != 0L) HeroWalletLine("আনঅ্যাসাইনড", unassigned, privacy, bnDigits, Modifier.weight(1f))
+                        else Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HeroWalletLine(
+    label: String,
+    amount: Long,
+    privacy: Boolean,
+    bnDigits: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.65f),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.weight(1f),
+            maxLines = 1
+        )
+        SecretAmount(
+            amount, privacy, bnDigits,
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White.copy(alpha = 0.95f)
+        )
+    }
+}
+
+@Composable
+private fun LegacyCommissionCard(amount: Long, nav: NavHostController, privacy: Boolean, bnDigits: Boolean) {
+    SectionCard("পুরোনো কমিশন জমে আছে", icon = Icons.Default.Warning, accent = Brand.Amber) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("জমে থাকা কমিশন", modifier = Modifier.weight(1f))
+            SecretAmount(amount, privacy, bnDigits, style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            "পুরোনো কমিশনযুক্ত এন্ট্রি এডিট বা ফিরিয়ে আনা যাবে না; প্রয়োজনে ডিলিট করে নতুন নিয়মে নতুন এন্ট্রি দিন।",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TextButton(onClick = { nav.navigate(R.REPORTS) { launchSingleTop = true } }) { Text("রিপোর্টে দেখুন") }
+    }
+}
+
+@Composable
+private fun LoansCard(d: DashboardDto, privacy: Boolean, bnDigits: Boolean) {
+    val loans = d.loans
+    SectionCard("ধার-দেনা", icon = Icons.Default.Savings, accent = Brand.Amber) {
+        Text("আমরা পাবো", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("মোট (${Bangla.toBn(loans.receivable_count.toString())} জন)", modifier = Modifier.weight(1f))
+            SecretAmount(loans.receivable_total, privacy, bnDigits, style = MaterialTheme.typography.titleMedium)
+        }
+        loans.top_receivables.forEach { p ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                SecretAmount(p.amount, privacy, bnDigits, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (loans.top_receivables.isEmpty()) {
+            Text("নামসহ কোনো পাওনা ধার নেই", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider()
+        Text("আমরা দেবো", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.error)
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("মোট (${Bangla.toBn(loans.payable_count.toString())} জন)", modifier = Modifier.weight(1f))
+            SecretAmount(loans.payable_total, privacy, bnDigits, style = MaterialTheme.typography.titleMedium)
+        }
+        loans.top_payables.forEach { p ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(p.name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                SecretAmount(p.amount, privacy, bnDigits, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        if (loans.top_payables.isEmpty()) {
+            Text("নামসহ কোনো দেনা ধার নেই", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

@@ -47,6 +47,8 @@ import com.dokanerhisab.app.ui.components.PaymentValue
 import com.dokanerhisab.app.ui.components.SplitMode
 import com.dokanerhisab.app.ui.components.AppTopBar
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
@@ -79,11 +81,10 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
     var lines by remember { mutableStateOf(listOf<SaleLine>()) }
     var serviceTitle by remember { mutableStateOf("") }
     var serviceAmount by remember { mutableStateOf<Long?>(null) }
-    var rechargeWallet by remember { mutableStateOf("telecom") }
+    var rechargeWallet by remember { mutableStateOf("telecom_main") }
     var rechargeTitle by remember { mutableStateOf("মোবাইল রিচার্জ") }
     var rechargeAmount by remember { mutableStateOf<Long?>(null) }
     var rechargeCost by remember { mutableStateOf<Long?>(0) }
-    var commissionPct by remember { mutableStateOf("") }
 
     var discount by remember { mutableStateOf<Long?>(null) }
     var payment by remember { mutableStateOf(PaymentValue()) }
@@ -124,25 +125,36 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
         val pending = rootVm.pendingEdit.value
         if (pending != null && pending.first == R.SALE) {
             rootVm.pendingEdit.value = null
-            editId = pending.second
             scope.launch {
                 runCatching { container.dokaner.entryDetail(pending.second) }.onSuccess { e ->
+                    val meta = e.meta?.let { runCatching { container.api.json.parseToJsonElement(it) as JsonObject }.getOrNull() }
+                    val targetMode = when (e.type) {
+                        "sale_service" -> "service"
+                        "sale_recharge" -> "recharge"
+                        else -> "product"
+                    }
                     date = e.entry_date
                     discount = e.discount
                     note = e.note ?: ""
                     customerId = e.customer_id
                     customerName = e.customer_name ?: ""
-                    mode = when (e.type) {
-                        "sale_service" -> "service"
-                        "sale_recharge" -> "recharge"
-                        else -> "product"
-                    }
-                    if (mode == "product") {
+                    mode = targetMode
+                    val parsedPayment = parseSalePayment(meta?.get("payment") as? JsonObject, e.total)
+                    if (targetMode == "product") {
                         lines = e.lines.map { SaleLine(it.product_id ?: 0, it.product_name ?: "", it.qty, it.unit_price, 0) }
-                    } else if (mode == "service") {
+                        payment = parsedPayment
+                    } else if (targetMode == "service") {
                         serviceTitle = e.title ?: ""
-                        serviceAmount = e.lines.firstOrNull()?.unit_price
+                        serviceAmount = e.lines.firstOrNull()?.unit_price ?: (e.total + e.discount)
+                        payment = parsedPayment
+                    } else {
+                        rechargeTitle = e.title ?: "মোবাইল রিচার্জ"
+                        rechargeAmount = e.total + e.discount
+                        rechargeCost = (meta?.get("cost") as? JsonPrimitive)?.content?.toLongOrNull() ?: 0
+                        rechargeWallet = (meta?.get("wallet") as? JsonPrimitive)?.content?.takeIf { it != "null" } ?: "telecom_main"
+                        payment = if (parsedPayment.digital > 0 && parsedPayment.wallet == null) parsedPayment.copy(wallet = rechargeWallet) else parsedPayment
                     }
+                    editId = pending.second
                 }
             }
         }
@@ -200,7 +212,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
                 put("title", rechargeTitle)
                 put("amount", rechargeAmount ?: 0)
                 put("cost", rechargeCost ?: 0)
-                commissionPct.toDoubleOrNull()?.let { put("commission_pct", it) }
+                put("discount", discount ?: 0)
                 put("wallet", rechargeWallet)
                 put("payment", payJson)
                 if (note.isNotBlank()) put("note", note)
@@ -211,7 +223,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
 
     fun resetForm() {
         lines = listOf(); serviceTitle = ""; serviceAmount = null
-        rechargeAmount = null; rechargeCost = 0; commissionPct = ""
+        rechargeAmount = null; rechargeCost = 0
         discount = null; payment = PaymentValue(); note = ""
         customerId = null; customerName = ""; customerPhone = ""
         editId = null
@@ -316,24 +328,26 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
                     MoneyInput(serviceAmount, { serviceAmount = it }, Modifier.fillMaxWidth(), "পরিমাণ (টাকা)")
                 }
                 else -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        com.dokanerhisab.app.domain.Wallet.selectable.forEach { w ->
-                            FilterChip(selected = rechargeWallet == w.key, onClick = { rechargeWallet = w.key }, label = { Text(w.labelBn) })
+                    Text("ওয়ালেট", style = MaterialTheme.typography.labelMedium)
+                    com.dokanerhisab.app.domain.Wallet.choices(rechargeWallet).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { w ->
+                                FilterChip(selected = rechargeWallet == w.key, onClick = { rechargeWallet = w.key }, label = { Text(w.labelBn) })
+                            }
                         }
                     }
                     OutlinedTextField(value = rechargeTitle, onValueChange = { rechargeTitle = it }, modifier = Modifier.fillMaxWidth(), label = { Text("সার্ভিসের নাম") }, singleLine = true)
-                    MoneyInput(rechargeAmount, { rechargeAmount = it }, Modifier.fillMaxWidth(), "গ্রাহক থেকে নিলাম")
-                    MoneyInput(rechargeCost, { rechargeCost = it }, Modifier.fillMaxWidth(), "ওয়ালেট থেকে কাটা (খরচ)")
-                    OutlinedTextField(value = commissionPct, onValueChange = { commissionPct = it }, modifier = Modifier.fillMaxWidth(), label = { Text("কমিশন % (ঐচ্ছিক)") }, singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                    MoneyInput(rechargeAmount, { rechargeAmount = it }, Modifier.fillMaxWidth(), "গ্রাহক থেকে নিলাম", resetKey = editId)
+                    MoneyInput(rechargeCost, { rechargeCost = it }, Modifier.fillMaxWidth(), "ওয়ালেট থেকে কাটা (খরচ)", resetKey = editId)
                 }
             }
 
-            MoneyInput(discount, { discount = it }, Modifier.fillMaxWidth(), "ডিসকাউন্ট")
+            MoneyInput(discount, { discount = it }, Modifier.fillMaxWidth(), "ডিসকাউন্ট", resetKey = editId)
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("মোট", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 Text(Money.format(total, bnDigits = bnDigits), style = MaterialTheme.typography.titleMedium)
             }
-            PaymentSplit(total, payment, SplitMode.Sale, { payment = it }, bnDigits)
+            PaymentSplit(total, payment, SplitMode.Sale, { payment = it }, bnDigits, resetKey = editId)
             OutlinedTextField(value = note, onValueChange = { note = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নোট") }, singleLine = true)
 
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -343,7 +357,7 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
                 val valid = when (mode) {
                     "product" -> lines.isNotEmpty() && total > 0
                     "service" -> serviceTitle.isNotBlank() && (serviceAmount ?: 0) > 0
-                    else -> (rechargeAmount ?: 0) > 0 && (rechargeCost ?: 0) <= (rechargeAmount ?: 0)
+                    else -> (rechargeAmount ?: 0) > 0
                 }
                 if (!valid) { error = "তথ্য সম্পূর্ণ করুন"; return@LoadingButton }
                 if (payment.due > 0 && customerId == null && customerName.isBlank()) { error = "বাকি রাখলে গ্রাহক নির্বাচন করুন"; return@LoadingButton }
@@ -361,4 +375,11 @@ fun SaleScreen(nav: NavHostController, rootVm: RootViewModel) {
             dismissButton = { TextButton(onClick = { showForce = false }) { Text("বাতিল") } }
         )
     }
+}
+
+private fun parseSalePayment(obj: JsonObject?, fallbackTotal: Long): PaymentValue {
+    if (obj == null) return PaymentValue(cash = fallbackTotal)
+    fun v(k: String): Long = (obj[k] as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+    val wallet = (obj["wallet"] as? JsonPrimitive)?.content?.takeIf { it != "null" && it.isNotBlank() }
+    return PaymentValue(cash = v("cash"), digital = v("digital"), due = v("due"), wallet = wallet)
 }
