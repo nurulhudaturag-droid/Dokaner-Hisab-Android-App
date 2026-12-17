@@ -371,25 +371,56 @@ fun AccountsScreen(nav: NavHostController, rootVm: RootViewModel) {
                             }
                         }
                         val loanIncreases = loanDir == "loan_taken" || loanDir == "loan_recovery"
+                        val loanIsReturn = loanDir == "loan_repayment" || loanDir == "loan_recovery"
+                        val suggestions = if (loanDir == "loan_taken" || loanDir == "loan_repayment") loanParties.payable else loanParties.receivable
+                        val matchedParty = suggestions.firstOrNull {
+                            loanParty.isNotBlank() && it.name.trim().lowercase() == loanParty.trim().lowercase()
+                        }
+                        fun amountLabel(amount: Long): String = if (privacy) "৳ •••••" else Money.format(amount, bnDigits = bnDigits)
                         Text("অ্যাকাউন্ট", style = MaterialTheme.typography.labelMedium)
                         AccountChips(loanAccount) { loanAccount = it; formError = null }
                         if (loanAccount == "digital") WalletChips(loanWallet) { loanWallet = it }
                         MoneyInput(loanAmount, { loanAmount = it }, Modifier.fillMaxWidth(), "পরিমাণ", resetKey = editId)
                         OutlinedTextField(
                             value = loanParty,
-                            onValueChange = { loanParty = it },
+                            onValueChange = { value ->
+                                loanParty = value
+                                if (loanIsReturn && loanAmount == null) {
+                                    val match = suggestions.firstOrNull { it.name.trim().lowercase() == value.trim().lowercase() }
+                                    if (match != null) loanAmount = match.amount
+                                }
+                                formError = null
+                            },
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text(if (loanIncreases) "কার থেকে (ঐচ্ছিক)" else "কার কাছে (ঐচ্ছিক)") },
                             singleLine = true
                         )
-                        val suggestions = if (loanDir == "loan_taken" || loanDir == "loan_repayment") loanParties.payable else loanParties.receivable
                         if (suggestions.isNotEmpty()) {
-                            Text("আগের নাম", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                if (loanIsReturn) "আগের ধার থেকে বেছে নিন — ক্লিক করলে বাকি টাকা বসবে" else "আগের নাম",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                             Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                suggestions.forEach { name ->
-                                    FilterChip(selected = loanParty == name, onClick = { loanParty = name }, label = { Text(name) })
+                                suggestions.forEach { party ->
+                                    FilterChip(
+                                        selected = matchedParty?.name == party.name,
+                                        onClick = {
+                                            loanParty = party.name
+                                            if (loanIsReturn) loanAmount = party.amount
+                                            formError = null
+                                        },
+                                        label = { Text(party.name + " · " + amountLabel(party.amount)) }
+                                    )
                                 }
                             }
+                        }
+                        if (matchedParty != null && loanIsReturn) {
+                            Text(
+                                matchedParty.name + " এর বাকি: " + amountLabel(matchedParty.amount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                         OutlinedTextField(value = loanNote, onValueChange = { loanNote = it }, modifier = Modifier.fillMaxWidth(), label = { Text("নোট") }, singleLine = true)
                         formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }

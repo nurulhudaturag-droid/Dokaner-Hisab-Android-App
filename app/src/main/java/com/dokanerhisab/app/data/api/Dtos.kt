@@ -176,9 +176,14 @@ import kotlinx.serialization.Serializable
     val customers: List<CustomerDto> = emptyList(),
     val total: Long = 0
 )
+@Serializable data class LoanPartyDto(
+    val name: String = "",
+    val amount: Long = 0,
+    val last_date: String = ""
+)
 @Serializable data class LoanPartiesDto(
-    val receivable: List<String> = emptyList(),
-    val payable: List<String> = emptyList()
+    val receivable: List<LoanPartyDto> = emptyList(),
+    val payable: List<LoanPartyDto> = emptyList()
 )
 
 // ---- dashboard ----
