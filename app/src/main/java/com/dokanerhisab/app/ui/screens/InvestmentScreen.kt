@@ -45,6 +45,14 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+private val investmentSources = listOf(
+    "capital" to "মালিকের পকেট",
+    "cash" to "ক্যাশ",
+    "digital" to "ডিজিটাল",
+    "bank" to "ব্যাংক",
+    "home" to "বাসা/সিন্দুক"
+)
+
 @Composable
 fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
     val container = LocalApp.current
@@ -52,6 +60,8 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
     val bnDigits by container.prefs.bnDigits.collectAsState()
 
     var kind by remember { mutableStateOf("investment") } // investment | equipment
+    var source by remember { mutableStateOf("capital") } // capital | cash | digital | bank | home
+    var sourceWallet by remember { mutableStateOf<String?>("bkash") }
     var account by remember { mutableStateOf("cash") }
     var wallet by remember { mutableStateOf<String?>("bkash") }
     var date by remember { mutableStateOf(Dates.today()) }
@@ -72,21 +82,41 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
                 runCatching { container.dokaner.entryDetail(pending.second) }.onSuccess { e ->
                     val meta = e.meta?.let { runCatching { container.api.json.parseToJsonElement(it) as JsonObject }.getOrNull() }
                     fun metaStr(k: String): String? = (meta?.get(k) as? JsonPrimitive)?.content?.takeIf { it != "null" && it.isNotBlank() }
+                    fun ledgerNet(accountKey: String): Long = e.ledger.filter { it.account == accountKey }.sumOf { -it.amount }
                     val targetKind = if (e.type == "equipment") "equipment" else "investment"
                     date = e.entry_date; title = e.title ?: ""; amount = e.total
                     kind = targetKind
                     if (targetKind == "investment") {
-                        account = metaStr("account") ?: "cash"
-                        wallet = metaStr("wallet") ?: "bkash"
+                        val destLine = e.ledger.firstOrNull { it.account in listOf("cash", "digital", "bank", "home") && it.amount > 0 }
+                        account = metaStr("account") ?: destLine?.account ?: "cash"
+                        wallet = metaStr("wallet") ?: if (account == "digital") (destLine?.wallet ?: "bkash") else "bkash"
+                        val negMoney = e.ledger.firstOrNull { it.account in listOf("cash", "digital", "bank", "home") && it.amount < 0 }
+                        val hasCapital = e.ledger.any { it.account == "capital" && it.amount < 0 }
+                        source = metaStr("source") ?: if (!hasCapital && negMoney != null) negMoney.account else "capital"
+                        sourceWallet = metaStr("source_wallet") ?: if (source == "digital") (negMoney?.wallet ?: "bkash") else "bkash"
+                        payment = PaymentValue()
                     } else {
                         val p = meta?.get("payment") as? JsonObject
-                        fun pay(k: String): Long = (p?.get(k) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
-                        payment = if (p == null) PaymentValue(cash = e.total) else PaymentValue(
-                            cash = pay("cash"),
-                            digital = pay("digital"),
-                            capital = pay("capital"),
+                        fun pay(obj: JsonObject?, k: String): Long = (obj?.get(k) as? JsonPrimitive)?.content?.toLongOrNull() ?: 0L
+                        payment = if (p != null) PaymentValue(
+                            cash = pay(p, "cash"),
+                            digital = pay(p, "digital"),
+                            bank = pay(p, "bank"),
+                            home = pay(p, "home"),
+                            capital = pay(p, "capital"),
                             wallet = (p["wallet"] as? JsonPrimitive)?.content?.takeIf { it != "null" && it.isNotBlank() } ?: "bkash"
-                        )
+                        ) else {
+                            val cash = ledgerNet("cash").coerceAtLeast(0)
+                            val digital = ledgerNet("digital").coerceAtLeast(0)
+                            val bank = ledgerNet("bank").coerceAtLeast(0)
+                            val home = ledgerNet("home").coerceAtLeast(0)
+                            val capital = ledgerNet("capital").coerceAtLeast(0)
+                            val walletLine = e.ledger.firstOrNull { it.account == "digital" && it.amount < 0 }
+                            if (cash + digital + bank + home + capital == 0L) PaymentValue(cash = e.total) else PaymentValue(
+                                cash = cash, digital = digital, bank = bank, home = home, capital = capital,
+                                wallet = walletLine?.wallet ?: "bkash"
+                            )
+                        }
                     }
                     editId = pending.second
                 }
@@ -104,25 +134,29 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
                     put("account", account)
                     if (account == "digital") put("wallet", wallet)
                     put("amount", amount ?: 0)
+                    put("source", source)
+                    if (source == "digital") put("source_wallet", sourceWallet)
                     if (title.isNotBlank()) put("title", title)
                     if (force) put("force", true)
                 }.toString()
             } else {
-                val pay = if (payment.cash == 0L && payment.digital == 0L && payment.capital == 0L && (amount ?: 0) > 0) PaymentValue(cash = amount ?: 0) else payment
+                val pay = if (payment.cash == 0L && payment.digital == 0L && payment.bank == 0L && payment.home == 0L && payment.capital == 0L && (amount ?: 0) > 0) PaymentValue(cash = amount ?: 0) else payment
                 buildJsonObject {
                     put("type", "equipment")
                     put("entry_date", date)
                     put("title", title.ifBlank { "সরঞ্জাম" })
                     put("amount", amount ?: 0)
                     put("payment", buildJsonObject {
-                        put("cash", pay.cash); put("digital", pay.digital); put("capital", pay.capital)
+                        put("cash", pay.cash); put("digital", pay.digital)
+                        put("bank", pay.bank); put("home", pay.home)
+                        put("capital", pay.capital)
                         put("wallet", if (pay.digital > 0) pay.wallet else null)
                     })
                     if (force) put("force", true)
                 }.toString()
             }
             when (val r = EntrySave.save(container.api, container.queue, payload, editId, force)) {
-                is EntrySave.Result.Ok -> { busy = false; message = "সংরক্ষিত"; if (editId != null) nav.popBackStack() else { amount = null; title = ""; payment = PaymentValue() } }
+                is EntrySave.Result.Ok -> { busy = false; message = "সংরক্ষিত"; if (editId != null) nav.popBackStack() else { amount = null; title = ""; payment = PaymentValue(); source = "capital"; sourceWallet = "bkash" } }
                 is EntrySave.Result.Queued -> { busy = false; message = "অফলাইনে সংরক্ষিত — সিঙ্কের অপেক্ষায়" }
                 is EntrySave.Result.Fail -> { busy = false; if (r.code == "NEGATIVE_BALANCE") showForce = true else error = r.message }
             }
@@ -134,16 +168,36 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
             AppTopBar(title = "বিনিয়োগ / সরঞ্জাম", onBack = { nav.popBackStack() })
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = kind == "investment", onClick = { kind = "investment" }, label = { Text("বিনিয়োগ") })
-                FilterChip(selected = kind == "equipment", onClick = { kind = "equipment" }, label = { Text("সরঞ্জাম/আসবাব") })
+                FilterChip(selected = kind == "equipment", onClick = { kind = "equipment" }, label = { Text("সরঞ্জাম/মেশিন/সাজসজ্জা") })
             }
             OutlinedTextField(value = date, onValueChange = { date = it }, modifier = Modifier.fillMaxWidth(), label = { Text("তারিখ") }, singleLine = true)
             if (kind == "investment") {
+                Text("টাকা কোথা থেকে (উৎস)", style = MaterialTheme.typography.labelMedium)
+                investmentSources.chunked(2).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        row.forEach { (key, label) ->
+                            FilterChip(selected = source == key, onClick = { source = key }, label = { Text(label) })
+                        }
+                    }
+                }
+                if (source == "digital") {
+                    Text("উৎস ওয়ালেট", style = MaterialTheme.typography.labelMedium)
+                    Wallet.choices(sourceWallet).chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEach { w ->
+                                FilterChip(selected = sourceWallet == w.key, onClick = { sourceWallet = w.key }, label = { Text(w.labelBn) })
+                            }
+                        }
+                    }
+                }
+                Text("কোথায় বিনিয়োগ (ধরন)", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     MoneyAccount.entries.forEach { a ->
                         FilterChip(selected = account == a.key, onClick = { account = a.key }, label = { Text(a.labelBn) })
                     }
                 }
                 if (account == "digital") {
+                    Text("গন্তব্য ওয়ালেট", style = MaterialTheme.typography.labelMedium)
                     Wallet.choices(wallet).chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             row.forEach { w ->
@@ -152,18 +206,32 @@ fun InvestmentScreen(nav: NavHostController, rootVm: RootViewModel) {
                         }
                     }
                 }
+                if (source != "capital" && source == account && (source != "digital" || sourceWallet == wallet)) {
+                    Text("উৎস ও গন্তব্য একই অ্যাকাউন্ট/ওয়ালেট হতে পারে না", color = MaterialTheme.colorScheme.error)
+                }
             }
             MoneyInput(amount, { amount = it }, Modifier.fillMaxWidth(), "পরিমাণ", resetKey = editId)
             OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(), label = { Text("বিবরণ (ঐচ্ছিক)") }, singleLine = true)
-            if (kind == "equipment") PaymentSplit(amount ?: 0, payment, SplitMode.Expense, { payment = it }, bnDigits, resetKey = editId)
+            if (kind == "equipment") PaymentSplit(amount ?: 0, payment, SplitMode.Expense, { payment = it }, bnDigits, resetKey = editId, extended = true)
+            if (kind == "investment" && source != "capital" && source != account) {
+                Text("উৎস ও গন্তব্য আলাদা হলে এটি শুধু অ্যাকাউন্টের মধ্যে টাকা সরানো; মোট বিনিয়োগ বাড়বে না। মেশিন/সাজসজ্জা কিনলে ধরন সরঞ্জাম বেছে নিন।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             message?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
             LoadingButton(text = "সংরক্ষণ", loading = busy, onClick = {
                 if ((amount ?: 0) <= 0) { error = "পরিমাণ দিন"; return@LoadingButton }
-                if (kind == "investment" && account == "digital" && wallet == null) { error = "ওয়ালেট নির্বাচন করুন"; return@LoadingButton }
+                if (kind == "investment") {
+                    if (source == "digital" && sourceWallet.isNullOrBlank()) { error = "উৎস ওয়ালেট নির্বাচন করুন"; return@LoadingButton }
+                    if (account == "digital" && wallet == null) { error = "ওয়ালেট নির্বাচন করুন"; return@LoadingButton }
+                    if (source != "capital" && source == account && (source != "digital" || sourceWallet == wallet)) { error = "উৎস ও গন্তব্য একই অ্যাকাউন্ট/ওয়ালেট হতে পারে না"; return@LoadingButton }
+                }
+                if (kind == "equipment" && amount != null) {
+                    val sum = payment.cash + payment.digital + payment.bank + payment.home + payment.capital
+                    if (sum != 0L && sum != amount) { error = "পেমেন্টের হিসাব মিলছে না"; return@LoadingButton }
+                }
                 doSave(false)
             })
-            Text("শুরুর ব্যালেন্স বিনিয়োগ হিসেবে দিন।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("মালিকের পকেট থেকে বিনিয়োগ করলে মোট বিনিয়োগ বাড়ে। ক্যাশ/ব্যাংক/ডিজিটাল থেকে মেশিন বা সাজসজ্জা কিনলে সেটা রিইনভেস্ট হিসেবে যোগ হয়; রিকভারি % সবসময় শুধু মালিকের পকেটের বিনিয়োগের ওপর হিসাব হয়।", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 

@@ -237,6 +237,8 @@ import kotlinx.serialization.Serializable
 )
 @Serializable data class InvestmentDto(
     val total: Long = 0,
+    val owner_total: Long = 0,
+    val reinvested: Long = 0,
     val net_profit: Long = 0,
     val recovery_pct: Double? = null,
     val withdrawals: Long = 0

@@ -105,6 +105,8 @@ fun MoneyInput(
 data class PaymentValue(
     val cash: Long = 0,
     val digital: Long = 0,
+    val bank: Long = 0,
+    val home: Long = 0,
     val due: Long = 0,
     val capital: Long = 0,
     val wallet: String? = null
@@ -120,9 +122,10 @@ fun PaymentSplit(
     onChange: (PaymentValue) -> Unit,
     bnDigits: Boolean = false,
     modifier: Modifier = Modifier,
-    resetKey: Any? = Unit
+    resetKey: Any? = Unit,
+    extended: Boolean = false
 ) {
-    val sum = value.cash + value.digital +
+    val sum = value.cash + value.digital + value.bank + value.home +
         (if (mode == SplitMode.Sale) value.due else 0L) +
         (if (mode == SplitMode.Expense) value.capital else 0L)
     val diff = sum - total
@@ -134,6 +137,12 @@ fun PaymentSplit(
                 val d = v ?: 0
                 onChange(value.copy(digital = d, wallet = if (d > 0) value.wallet ?: "bkash" else value.wallet))
             }, Modifier.weight(1f), "ডিজিটাল", resetKey = resetKey)
+        }
+        if (extended) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MoneyInput(value.bank, { onChange(value.copy(bank = it ?: 0)) }, Modifier.weight(1f), "ব্যাংক", resetKey = resetKey)
+                MoneyInput(value.home, { onChange(value.copy(home = it ?: 0)) }, Modifier.weight(1f), "বাসা/সিন্দুক", resetKey = resetKey)
+            }
         }
         if (mode == SplitMode.Sale) {
             MoneyInput(value.due, { onChange(value.copy(due = it ?: 0)) }, Modifier.fillMaxWidth(), "বাকি", resetKey = resetKey)
@@ -156,13 +165,19 @@ fun PaymentSplit(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextButton(onClick = { onChange(value.copy(cash = total, digital = 0, due = 0, capital = 0)) }) { Text("সব ক্যাশ") }
-            TextButton(onClick = { onChange(value.copy(cash = 0, digital = total, due = 0, capital = 0, wallet = value.wallet ?: "bkash")) }) { Text("সব ডিজিটাল") }
+            TextButton(onClick = { onChange(value.copy(cash = total, digital = 0, bank = 0, home = 0, due = 0, capital = 0)) }) { Text("সব ক্যাশ") }
+            TextButton(onClick = { onChange(value.copy(cash = 0, digital = total, bank = 0, home = 0, due = 0, capital = 0, wallet = value.wallet ?: "bkash")) }) { Text("সব ডিজিটাল") }
             if (mode == SplitMode.Sale) {
-                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, due = total, capital = 0)) }) { Text("সব বাকি") }
+                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, bank = 0, home = 0, due = total, capital = 0)) }) { Text("সব বাকি") }
             }
             if (mode == SplitMode.Expense) {
-                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, due = 0, capital = total)) }) { Text("মালিকের পকেট") }
+                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, bank = 0, home = 0, due = 0, capital = total)) }) { Text("মালিকের পকেট") }
+            }
+        }
+        if (extended) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, bank = total, home = 0, due = 0, capital = 0)) }) { Text("সব ব্যাংক") }
+                TextButton(onClick = { onChange(value.copy(cash = 0, digital = 0, bank = 0, home = total, due = 0, capital = 0)) }) { Text("সব সিন্দুক") }
             }
         }
         val statusColor = when {
